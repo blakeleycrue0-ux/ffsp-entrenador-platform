@@ -182,6 +182,51 @@ console.log('\n  en el móvil\n');
   comprueba('y en menos de dos pantallas por jugadora', alto < 1800, `${alto}px para 16 jugadoras`);
 }
 
+/* Una sesión anterior a las doce más recientes debe conservar su fecha y
+   su lista, aunque el calendario ya tenga entrenamientos de enero. */
+console.log('\n  una lista de noviembre con enero ya planificado\n');
+{
+  const antigua = { ...SESSIONS[0], id: 'noviembre', date: '2026-11-11' };
+  const futuras = Array.from({ length: 12 }, (_, i) => ({
+    ...SESSIONS[0], id: `enero-${i}`, date: `2027-01-${String(i + 1).padStart(2, '0')}`,
+  }));
+  const guardadas = [{
+    id: 'lista-noviembre', session_id: antigua.id, team_id: 't1', date: antigua.date,
+    saved_at: '2026-11-11T20:00:00Z',
+    marks: Object.fromEntries(PLAYERS.map(p => [p.id, { mark: 'presente' }])),
+  }];
+  const otra = await navegador.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await otra.newPage();
+  await mock(p, { sessions: [antigua, ...futuras], attendance: guardadas });
+  await p.addInitScript(u => sessionStorage.setItem('p360.desbloqueado', u), USER);
+  const envios = [];
+  await p.route('**/rest/v1/attendance**', route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const raw = route.request().postDataJSON();
+    const fila = Array.isArray(raw) ? raw[0] : raw;
+    envios.push(fila);
+    guardadas[0] = { ...fila, id: 'lista-noviembre' };
+    return route.fulfill(j(guardadas));
+  });
+  await p.goto(`${BASE}/app/entrenamientos/noviembre/asistencia`, { waitUntil: 'networkidle' });
+  const contenido = await p.locator('main').innerText();
+  comprueba('mantiene el 11 de noviembre, no enero', /11 de noviembre/.test(contenido), contenido.slice(0, 180));
+  comprueba('recupera la lista ya guardada', /ya la pasaste/.test(contenido));
+  comprueba('recupera las dieciséis presencias', await p.locator('main ul > li', { hasText: 'Vino' }).count() === 16);
+  await p.locator('main ul > li').first().locator('button').first().click();
+  await p.getByRole('button', { name: /^guardar$/i }).click();
+  await p.waitForTimeout(700);
+  comprueba('corrige la misma lista sin cambiar sesión ni fecha',
+    envios.length === 1 && envios[0].id === 'lista-noviembre' &&
+    envios[0].session_id === antigua.id && envios[0].date === antigua.date,
+    JSON.stringify(envios.map(({ id, session_id, date }) => ({ id, session_id, date }))));
+  await p.goto(`${BASE}/app/plantilla/p1`, { waitUntil: 'networkidle' });
+  const ficha = await p.locator('main').innerText();
+  comprueba('la ficha conserva noviembre y una sola sesión contada',
+    /11 nov/.test(ficha) && /1 sesión contada/.test(ficha) && !/ene\b/.test(ficha));
+  await otra.close();
+}
+
 await navegador.close();
 console.log(
   fallos === 0

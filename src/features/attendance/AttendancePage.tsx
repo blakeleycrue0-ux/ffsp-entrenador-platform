@@ -71,14 +71,14 @@ export default function AttendancePage() {
 
   const squad = useMemo(() => squadOf(data, teamId), [data, teamId]);
 
-  /** Sesiones seleccionables: las recientes de este equipo. */
+  /** Las recientes y siempre la sesión que se ha abierto desde su ficha. */
   const sessions = useMemo(
     () =>
       data.sessions
         .filter((s) => s.teamId === teamId)
         .sort((a, b) => b.date.localeCompare(a.date))
-        .slice(0, 12),
-    [data.sessions, teamId],
+        .filter((s, i) => i < 12 || s.id === enLaDireccion),
+    [data.sessions, teamId, enLaDireccion],
   );
 
   /* La de la dirección manda. Sólo si no hay ninguna se elige: la de hoy, o la
@@ -121,9 +121,14 @@ export default function AttendancePage() {
   /* Si la sesión elegida deja de existir —se ha cambiado de equipo—, se coge
      una de las que hay. Nunca se queda la pantalla en blanco. */
   useEffect(() => {
+    if (deLaDireccion) {
+      if (sessionId !== deLaDireccion.id) setSessionId(deLaDireccion.id);
+      if (teamId !== deLaDireccion.teamId) setTeamId(deLaDireccion.teamId);
+      return;
+    }
     if (sessions.length === 0 || sessions.some((s) => s.id === sessionId)) return;
     setSessionId(sessions.find((s) => s.date === toISODate(today()))?.id ?? sessions[0].id);
-  }, [sessions, sessionId]);
+  }, [sessions, sessionId, deLaDireccion, teamId, setTeamId]);
 
   const cuenta = useMemo(() => {
     const list = squad.map((p) => marks[p.id]?.mark ?? 'sin_registrar');
