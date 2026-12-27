@@ -31,7 +31,7 @@ export function BarTrend({
             {suffix}
           </span>
           <div
-            className="w-full rounded-t bg-ink-800 transition-colors duration-200 group-hover:bg-ink-900"
+            className="w-full max-w-10 rounded-t-lg bg-ink-800 transition-colors duration-200 group-hover:bg-ink-900"
             style={{ height: `${Math.max(6, ((d.value - floor) / (max - floor || 1)) * track)}px` }}
             title={`${d.label}: ${d.value}${suffix}`}
           />

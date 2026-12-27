@@ -104,7 +104,7 @@ export function NavFlotante() {
   return (
     <div
       className={cn(
-        'pointer-events-none fixed inset-x-0 bottom-0 z-nav flex justify-center px-4 lg:hidden',
+        'pointer-events-none fixed inset-x-0 bottom-0 z-nav flex justify-center px-4 lg:hidden print:hidden',
         'transition-transform duration-300 ease-out motion-reduce:transition-none',
         oculta && 'translate-y-[calc(100%+1rem)]',
       )}
