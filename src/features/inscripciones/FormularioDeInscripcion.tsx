@@ -40,7 +40,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { AlertCircle, Check, FileUp, Loader2, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, FileUp, Loader2, ShieldCheck, X } from 'lucide-react';
 import {
   publico, respuestaVacia, peso, MIMES, TOPE_BYTES,
   type Campo, type FormularioPublico, type Respuesta,
@@ -50,6 +50,15 @@ import { PaginaPublica } from '@/components/PaginaPublica';
 import { cn } from '@/lib/utils';
 
 type Paso = 'cargando' | 'cerrado' | 'rellenando' | 'enviando' | 'hecho' | 'roto';
+
+type IdDePaso = 'jugador' | 'tutor' | 'club' | 'docs' | 'firmar';
+
+/** En qué paso está cada campo, para validar sólo lo que hay en pantalla. */
+const pasoDelCampo = (campo: string): IdDePaso =>
+  campo.startsWith('campo:') ? 'club'
+    : campo.startsWith('doc:') ? 'docs'
+      : campo.startsWith('cons:') ? 'firmar'
+        : campo.startsWith('player_') ? 'jugador' : 'tutor';
 
 export default function FormularioDeInscripcion() {
   const { token = '' } = useParams();
@@ -61,6 +70,8 @@ export default function FormularioDeInscripcion() {
   const [resultado, setResultado] = useState<{ codigo: string; fallaron: string[] } | null>(null);
   /* Para no repetir el aviso de un campo mientras se escribe en otro. */
   const [tocados, setTocados] = useState<Record<string, boolean>>({});
+  /** En qué paso va, contando desde 0. */
+  const [n, setN] = useState(0);
 
   const claveBorrador = `p360.inscripcion.${token}`;
 
@@ -75,7 +86,13 @@ export default function FormularioDeInscripcion() {
         /* El borrador de la vez anterior, si lo hay. */
         try {
           const guardado = sessionStorage.getItem(claveBorrador);
-          if (guardado) setDatos({ ...respuestaVacia(), ...JSON.parse(guardado) });
+          if (guardado) {
+            /* Con el paso en el que iba: volver al primero con todo escrito
+               pero fuera de la vista se lee como que se ha perdido. */
+            const { n: ibaPor, ...resto } = JSON.parse(guardado);
+            setDatos({ ...respuestaVacia(), ...resto });
+            if (typeof ibaPor === 'number') setN(ibaPor);
+          }
         } catch { /* un sessionStorage que no deja leer no es motivo para no abrir */ }
       } catch (e) {
         if (!vivo) return;
@@ -91,10 +108,34 @@ export default function FormularioDeInscripcion() {
      cabe en `sessionStorage` y no tendría sentido guardarlo a medias. */
   useEffect(() => {
     if (paso !== 'rellenando') return;
-    try { sessionStorage.setItem(claveBorrador, JSON.stringify(datos)); } catch { /* da igual */ }
-  }, [datos, paso, claveBorrador]);
+    try { sessionStorage.setItem(claveBorrador, JSON.stringify({ ...datos, n })); } catch { /* da igual */ }
+  }, [datos, n, paso, claveBorrador]);
 
   const falta = useMemo(() => comprobar(form, datos, archivos), [form, datos, archivos]);
+  /* Los pasos de preguntas y documentos sólo existen si el club los pide. */
+  const pasos: { id: IdDePaso; titulo: string }[] = [
+    { id: 'jugador', titulo: 'El jugador' },
+    { id: 'tutor', titulo: 'Quién lo inscribe' },
+    ...(form?.campos.length ? [{ id: 'club' as const, titulo: 'Preguntas del club' }] : []),
+    ...(form?.documentos.length ? [{ id: 'docs' as const, titulo: 'Documentos' }] : []),
+    { id: 'firmar', titulo: 'Autorizaciones' },
+  ];
+  const i = Math.min(n, pasos.length - 1);
+  const actual = pasos[i].id;
+  const ultimo = i === pasos.length - 1;
+  const faltaAqui = falta.filter((f) => pasoDelCampo(f.campo) === actual);
+
+  /** Marca lo que falta y lleva al primer hueco. */
+  const señalar = (pendientes: { campo: string }[]) => {
+    setTocados((t) => ({ ...t, ...Object.fromEntries(pendientes.map((f) => [f.campo, true])) }));
+    requestAnimationFrame(() => document.querySelector(`[data-campo="${pendientes[0].campo}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  };
+
+  const irA = (destino: number) => {
+    setN(destino);
+    window.scrollTo({ top: 0 });
+  };
 
   const poner = (k: keyof Respuesta) => (v: string) => setDatos((d) => ({ ...d, [k]: v }));
   const ponerRespuesta = (id: string, v: string) =>
@@ -108,12 +149,12 @@ export default function FormularioDeInscripcion() {
 
   const enviar = async () => {
     if (!form) return;
-    /* Si falta algo, se marcan todos como tocados para que se vean los avisos
-       de una vez, en lugar de uno por uno. */
+    /* Se mira todo, no sólo el último paso: un borrador recuperado no trae
+       los archivos. Si el hueco está atrás, se vuelve allí. */
     if (falta.length > 0) {
-      setTocados(Object.fromEntries(falta.map((f) => [f.campo, true])));
-      const primero = document.querySelector<HTMLElement>(`[data-campo="${falta[0].campo}"]`);
-      primero?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const donde = pasos.findIndex((p) => p.id === pasoDelCampo(falta[0].campo));
+      if (donde >= 0 && donde !== i) setN(donde);
+      señalar(falta);
       return;
     }
 
@@ -224,13 +265,25 @@ export default function FormularioDeInscripcion() {
       <header className="mb-6">
         <h1 className="font-titulo text-3xl font-semibold leading-tight text-ink-900">{form.titulo}</h1>
         {form.temporada && <p className="mt-1 text-base text-ink-500">Temporada {form.temporada}</p>}
-        {form.intro && (
+        {form.intro && i === 0 && (
           <p className="mt-3 whitespace-pre-line text-base leading-relaxed text-ink-600">{form.intro}</p>
         )}
       </header>
 
+      <div className="mb-5">
+        <div className="mb-2 flex items-baseline justify-between gap-3">
+          <p className="rotulo text-ink-500">Paso {i + 1} de {pasos.length}</p>
+          <p className="truncate text-sm text-ink-500">{pasos[i].titulo}</p>
+        </div>
+        <div className="flex gap-1.5" aria-hidden>
+          {pasos.map((p, k) => (
+            <div key={p.id} className={cn('h-1.5 flex-1 rounded-full', k <= i ? 'bg-marca-solido' : 'bg-ink-900/10')} />
+          ))}
+        </div>
+      </div>
+
       <div className="space-y-6">
-        <Bloque titulo="El jugador">
+        {actual === 'jugador' && <Bloque titulo="El jugador">
           <Texto etiqueta="Nombre y apellidos" valor={datos.player_name} onChange={poner('player_name')}
             campo="player_name" aviso={aviso('player_name')} onBlur={() => setTocados((t) => ({ ...t, player_name: true }))}
             autoComplete="name" obligatorio />
@@ -238,8 +291,9 @@ export default function FormularioDeInscripcion() {
             onChange={poner('player_birth_date')} campo="player_birth_date" />
           <Texto etiqueta="DNI o NIE" valor={datos.player_doc} onChange={poner('player_doc')}
             campo="player_doc" ayuda="Si todavía no tiene, déjalo en blanco." />
-        </Bloque>
+        </Bloque>}
 
+        {actual === 'tutor' && <>
         <Bloque titulo="Quién lo inscribe"
           nota="Si el jugador es menor de edad, los datos del padre, madre o tutor.">
           <Texto etiqueta="Nombre y apellidos" valor={datos.guardian_name} onChange={poner('guardian_name')}
@@ -266,8 +320,9 @@ export default function FormularioDeInscripcion() {
               campo="city" autoComplete="address-level2" />
           </div>
         </Bloque>
+        </>}
 
-        {form.campos.length > 0 && (
+        {actual === 'club' && (
           <Bloque titulo={`Lo que pide ${form.clubNombre ?? 'el club'}`}>
             {form.campos.map((c) => (
               <CampoDelClub
@@ -281,7 +336,7 @@ export default function FormularioDeInscripcion() {
           </Bloque>
         )}
 
-        {form.documentos.length > 0 && (
+        {actual === 'docs' && (
           <Bloque titulo="Documentos"
             nota={`Imagen o PDF, hasta ${peso(TOPE_BYTES)} cada uno. Una foto hecha con el móvil sirve.`}>
             {form.documentos.map((d) => (
@@ -298,7 +353,7 @@ export default function FormularioDeInscripcion() {
           </Bloque>
         )}
 
-        {form.consentimientos.length > 0 && (
+        {actual === 'firmar' && form.consentimientos.length > 0 && (
           <Bloque titulo="Autorizaciones">
             {form.consentimientos.map((c) => (
               <label
@@ -338,25 +393,54 @@ export default function FormularioDeInscripcion() {
         {/* EL BOTÓN NO SE DESACTIVA. Un botón apagado sin decir por qué es la
             peor versión de esto: se puede pulsar siempre, y si falta algo
             lleva al primer hueco. */}
-        <button
-          type="button" onClick={() => void enviar()} disabled={enviando}
-          /* escala-ok: blanco sobre el azul de marca */
-          className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-marca-solido text-lg font-semibold text-white transition-opacity active:opacity-90 disabled:opacity-60"
-        >
-          {enviando ? <><Loader2 size={18} className="animate-spin" /> Enviando…</> : 'Enviar la inscripción'}
-        </button>
+        {actual === 'firmar' && (
+          <Bloque titulo="Repasa antes de enviar">
+            <dl className="divide-y divide-line">
+              {[
+                ['Jugador', datos.player_name],
+                ['Lo inscribe', datos.guardian_name],
+                ['Correo', datos.guardian_email],
+                ['Teléfono', datos.guardian_phone],
+                ['Documentos', form.documentos.length ? `${Object.keys(archivos).length} de ${form.documentos.length}` : null],
+              ].filter(([, v]) => v !== null).map(([k, v]) => (
+                <div key={k} className="flex gap-4 py-2">
+                  <dt className="w-28 shrink-0 text-sm text-ink-500">{k}</dt>
+                  <dd className="min-w-0 flex-1 break-words text-base text-ink-900">{v || 'Sin rellenar'}</dd>
+                </div>
+              ))}
+            </dl>
+          </Bloque>
+        )}
 
-        {/* QUÉ FALTA, DEBAJO DEL BOTÓN Y NO ENCIMA. Estaba encima, y esa línea
-            aparecía al perder el foco del último campo —o sea, exactamente
-            mientras el dedo bajaba sobre «Enviar»—, empujaba el botón hacia
-            abajo y el toque se perdía: había que pulsar dos veces. Lo cazó
-            `pruebas/inscripcion.mjs` midiendo que el botón se movía 865 px
-            entre el principio y el final del clic. Debajo, lo que crezca
-            crece hacia el final de la página y no mueve nada que haya que
-            pulsar. */}
+        {/* NINGUNO SE DESACTIVA: un botón apagado sin decir por qué es lo
+            peor. Si falta algo, lleva al hueco. */}
+        <div className="flex gap-2">
+          {i > 0 && (
+            <button type="button" onClick={() => irA(i - 1)} disabled={enviando}
+              className="flex h-14 shrink-0 items-center gap-1.5 rounded-2xl bg-panel px-5 text-base font-medium text-ink-700">
+              <ArrowLeft size={17} /> Atrás
+            </button>
+          )}
+          <button
+            type="button" disabled={enviando}
+            onClick={() => {
+              if (ultimo) void enviar();
+              else if (faltaAqui.length > 0) señalar(faltaAqui);
+              else irA(i + 1);
+            }}
+            /* escala-ok: blanco sobre el azul de marca */
+            className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-marca-solido text-lg font-semibold text-white transition-opacity active:opacity-90 disabled:opacity-60"
+          >
+            {enviando ? <><Loader2 size={18} className="animate-spin" /> Enviando…</>
+              : ultimo ? 'Enviar la inscripción' : 'Siguiente'}
+          </button>
+        </div>
+
+        {/* DEBAJO DEL BOTÓN Y NO ENCIMA: encima aparecía al perder el foco,
+            empujaba el botón bajo el dedo y el toque se perdía. */}
         <p className="min-h-[1.5rem] text-base leading-relaxed text-ink-500">
-          {falta.length > 0 && Object.keys(tocados).length > 0
-            ? falta.length === 1 ? 'Falta un dato.' : `Faltan ${falta.length} datos.`
+          {faltaAqui.length > 0 && Object.keys(tocados).length > 0
+            ? faltaAqui.length === 1 ? 'Falta un dato.' : `Faltan ${faltaAqui.length} datos.`
             : ''}
         </p>
 
