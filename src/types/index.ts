@@ -318,6 +318,8 @@ export interface Callup {
   entries: CallupEntry[];
   sentAt?: string;
   status: 'borrador' | 'enviada';
+  /** Para el enlace de las familias. Falta mientras no esté la migración 0029. */
+  shareToken?: string;
 }
 
 /* ───────────────────────────────── Asistencia ─────────────────────────────── */

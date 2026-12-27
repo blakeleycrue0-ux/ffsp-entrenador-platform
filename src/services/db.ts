@@ -13,7 +13,7 @@
 import { supabase } from './supabase';
 import { billing, conLaCajaAbierta, parsePlan } from './billing';
 import type {
-  ActivityItem, AttendanceMark, AttendanceRecord, Callup, Club, ClubData, CoachTask, Drill, Match,
+  ActivityItem, AttendanceMark, AttendanceRecord, Callup, CallupEntry, Club, ClubData, CoachTask, Drill, Match,
   MessageThread, Notification, Player, Staff, Team, TeamStaffLink, TrainingSession,
 } from '@/types';
 import { EMPTY_CLUB_DATA } from '@/types';
@@ -278,6 +278,19 @@ const toCallup = (r: Row): Callup => ({
   entries: (r.entries as Callup['entries']) ?? [],
   sentAt: (r.sent_at as string) ?? undefined,
   status: r.status as Callup['status'],
+  shareToken: (r.share_token as string) ?? undefined,
+});
+
+/** Lo que han contestado las familias manda si es más reciente que lo apuntado. */
+const conRespuestas = (c: Callup, filas: Row[]): Callup => ({
+  ...c,
+  entries: c.entries.map((e) => {
+    const r = filas.find((f) => f.callup_id === c.id && f.player_id === e.playerId);
+    if (!r) return e;
+    const cuando = r.responded_at as string;
+    if (e.respondedAt && Date.parse(e.respondedAt) > Date.parse(cuando)) return e;
+    return { ...e, response: r.response as CallupEntry['response'], respondedAt: cuando };
+  }),
 });
 
 const fromCallup = (c: Callup) => ({
@@ -576,6 +589,10 @@ export async function loadWorkspace(userId: string): Promise<ClubData> {
       supabase.from('drill_favorites').select('drill_id').eq('profile_id', userId),
     ]);
 
+  /* Aparte y sin exigirla: si la tabla aún no existe, las convocatorias cargan
+     igual. RLS deja ver sólo las de los equipos propios. */
+  const { data: replies } = await supabase.from('callup_replies').select('*');
+
   const favorites = new Set(((favRes.data ?? []) as Row[]).map((r) => r.drill_id as string));
 
   return {
@@ -590,7 +607,7 @@ export async function loadWorkspace(userId: string): Promise<ClubData> {
     players: unwrap<Row[]>(playersRes).map(toPlayer),
     sessions: unwrap<Row[]>(sessionsRes).map(toSession),
     matches: unwrap<Row[]>(matchesRes).map(toMatch),
-    callups: unwrap<Row[]>(callupsRes).map(toCallup),
+    callups: unwrap<Row[]>(callupsRes).map((r) => conRespuestas(toCallup(r), (replies ?? []) as Row[])),
     attendance: unwrap<Row[]>(attendanceRes).map(toAttendance),
     messages: unwrap<Row[]>(messagesRes).map(toMessage),
     activity: unwrap<Row[]>(activityRes).map(toActivity),

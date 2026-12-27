@@ -46,6 +46,7 @@ import {
   type Campo, type FormularioPublico, type Respuesta,
 } from '@/services/inscripciones';
 import { humanError } from '@/services/supabase';
+import { PaginaPublica } from '@/components/PaginaPublica';
 import { cn } from '@/lib/utils';
 
 type Paso = 'cargando' | 'cerrado' | 'rellenando' | 'enviando' | 'hecho' | 'roto';
@@ -146,40 +147,40 @@ export default function FormularioDeInscripcion() {
 
   if (paso === 'cargando') {
     return (
-      <Marco>
+      <PaginaPublica>
         <div className="flex items-center justify-center gap-2 py-16 text-ink-500">
           <Loader2 size={18} className="animate-spin" /> Abriendo el formulario…
         </div>
-      </Marco>
+      </PaginaPublica>
     );
   }
 
   if (paso === 'roto') {
     return (
-      <Marco>
+      <PaginaPublica>
         <Cartel icono={<AlertCircle size={22} />} titulo="No hemos podido abrir el formulario">
           {error ?? 'Vuelve a intentarlo en un momento.'}
         </Cartel>
-      </Marco>
+      </PaginaPublica>
     );
   }
 
   if (paso === 'cerrado' && form) {
     return (
-      <Marco club={form.clubNombre} escudo={form.clubEscudo}>
+      <PaginaPublica club={form.clubNombre} escudo={form.clubEscudo}>
         <Cartel icono={<AlertCircle size={22} />} titulo={form.titulo ?? 'Inscripción no disponible'}>
           {form.motivo ?? 'Este formulario no está abierto.'}
           {form.clubNombre && (
             <> Si crees que es un error, habla con {form.clubNombre}: el enlace lo reparte el club.</>
           )}
         </Cartel>
-      </Marco>
+      </PaginaPublica>
     );
   }
 
   if (paso === 'hecho' && resultado && form) {
     return (
-      <Marco club={form.clubNombre} escudo={form.clubEscudo}>
+      <PaginaPublica club={form.clubNombre} escudo={form.clubEscudo}>
         <div className="rounded-3xl bg-panel p-6 text-center">
           <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-ok/15 text-ok">
             <Check size={24} />
@@ -209,7 +210,7 @@ export default function FormularioDeInscripcion() {
             se paga.
           </p>
         </div>
-      </Marco>
+      </PaginaPublica>
     );
   }
 
@@ -219,7 +220,7 @@ export default function FormularioDeInscripcion() {
     tocados[campo] ? falta.find((f) => f.campo === campo)?.que ?? null : null;
 
   return (
-    <Marco club={form.clubNombre} escudo={form.clubEscudo}>
+    <PaginaPublica club={form.clubNombre} escudo={form.clubEscudo}>
       <header className="mb-6">
         <h1 className="font-titulo text-3xl font-semibold leading-tight text-ink-900">{form.titulo}</h1>
         {form.temporada && <p className="mt-1 text-base text-ink-500">Temporada {form.temporada}</p>}
@@ -368,7 +369,7 @@ export default function FormularioDeInscripcion() {
           </span>
         </p>
       </div>
-    </Marco>
+    </PaginaPublica>
   );
 }
 
@@ -413,31 +414,6 @@ function comprobar(
 /* ═══════════════════════════════════════════════════════════════════════════
    PIEZAS
    ═══════════════════════════════════════════════════════════════════════════ */
-
-/* NO USA EL ARMAZÓN DE LA APLICACIÓN A PROPÓSITO. Esta página la abre alguien
-   que no tiene cuenta: no hay menú, ni barra de abajo, ni buscador, ni nada
-   donde pulsar que lleve a una pantalla que le va a pedir contraseña. Sólo el
-   club y el formulario. */
-function Marco({ children, club, escudo }: { children: React.ReactNode; club?: string | null; escudo?: string | null }) {
-  return (
-    <div className="min-h-dvh bg-surface">
-      <div className="mx-auto w-full max-w-xl px-4 pt-6">
-        {club && (
-          <div className="mb-6 flex items-center gap-3">
-            {escudo
-              ? <img src={escudo} alt="" className="size-10 rounded-xl object-cover" />
-              /* escala-ok: blanco sobre el azul de marca, que no se da la vuelta con el tema */
-              : <div className="flex size-10 items-center justify-center rounded-xl bg-marca-fondo text-sm font-bold text-white">
-                  {club.slice(0, 2).toUpperCase()}
-                </div>}
-            <p className="font-titulo text-base font-semibold text-ink-900">{club}</p>
-          </div>
-        )}
-        {children}
-      </div>
-    </div>
-  );
-}
 
 function Cartel({ icono, titulo, children }: { icono: React.ReactNode; titulo: string; children: React.ReactNode }) {
   return (

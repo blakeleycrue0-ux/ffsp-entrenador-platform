@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, CalendarClock, CheckCheck, ClipboardCopy, Clock, MapPin, PencilLine, Shirt,
-  Send, Users,
+  Link2, RefreshCw, Send, Users,
 } from 'lucide-react';
 import { useClub } from '@/store/store';
 import { clubShortName, squadOf, playerAttendance, visibleTeams } from '@/store/selectors';
@@ -130,8 +130,11 @@ export default function MatchDetail() {
     callup?.notes ? `\n${callup.notes}` : '',
   ].filter((l, i, todas) => l !== '' || todas[i - 1] !== '').join('\n').trim();
 
+  const enlace = callup?.shareToken ? `${window.location.origin}/convocatoria/${callup.shareToken}` : null;
+  const mensaje = enlace ? `${callupText}\n\nConfirmad aquí: ${enlace}` : callupText;
+
   const compartir = () => {
-    window.open(`https://wa.me/?text=${encodeURIComponent(callupText)}`, '_blank', 'noreferrer');
+    window.open(`https://wa.me/?text=${encodeURIComponent(mensaje)}`, '_blank', 'noreferrer');
     patchCallup({ status: 'enviada', sentAt: new Date().toISOString() });
   };
 
@@ -350,7 +353,7 @@ export default function MatchDetail() {
                       disabled={selected.length === 0}
                       onClick={async () => {
                         try {
-                          await navigator.clipboard.writeText(callupText);
+                          await navigator.clipboard.writeText(mensaje);
                           toast.success('Convocatoria copiada', 'Ya puedes pegarla donde os comuniquéis.');
                         } catch {
                           setPreview(true);
@@ -362,8 +365,20 @@ export default function MatchDetail() {
                     <Button block variant="secondary" icon={<Send size={15} />} disabled={selected.length === 0} onClick={compartir}>
                       Enviar por WhatsApp
                     </Button>
+                    {enlace && (
+                      <Button block variant="ghost" icon={<RefreshCw size={15} />} onClick={() => void actions.refresh()}>
+                        Ver respuestas nuevas
+                      </Button>
+                    )}
+                    {enlace && (
+                      <a href={enlace} target="_blank" rel="noreferrer" className="flex min-h-[36px] items-center justify-center gap-1.5 text-sm font-medium text-ink-600 underline underline-offset-2">
+                        <Link2 size={14} /> Ver lo que ve la familia
+                      </a>
+                    )}
                     <p className="text-xs leading-relaxed text-muted">
-                      El mensaje lo mandas tú. Apunta quién puede tocando «Pendiente» junto a cada nombre.
+                      {enlace
+                        ? 'El mensaje lleva un enlace para que cada familia responda «Va» o «No va». También puedes apuntarlo tú tocando junto a cada nombre.'
+                        : 'El mensaje lo mandas tú. Apunta quién puede tocando «Pendiente» junto a cada nombre.'}
                     </p>
                   </div>
 
@@ -447,7 +462,7 @@ export default function MatchDetail() {
           description="Selecciona el texto y cópialo."
         >
           <pre className="whitespace-pre-wrap rounded-md border border-line bg-surface p-3 text-sm leading-relaxed text-ink-800">
-            {callupText}
+            {mensaje}
           </pre>
         </Modal>
       )}
