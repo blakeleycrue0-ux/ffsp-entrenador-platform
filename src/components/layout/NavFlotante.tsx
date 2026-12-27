@@ -37,6 +37,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { SECCIONES, seccionActiva } from './navigation';
 import { cn } from '@/lib/utils';
+import { EsferaFlotante } from './EsferaIA';
 
 /**
  * Se aparta al bajar y vuelve al subir. En el móvil tiene justo debajo la barra
@@ -120,6 +121,7 @@ export function NavFlotante() {
           se lee como profundidad en vez de como un corte.
 
           Es un degradado, no un desenfoque: cuesta cero al desplazarse. */}
+      <EsferaFlotante />
       <div
         aria-hidden
         className="absolute inset-x-0 bottom-0 -z-10"

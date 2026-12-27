@@ -71,25 +71,34 @@ async function monta(page, { formulario = FORMULARIO_ABIERTO, subir = 'bien' } =
       : r.fulfill({ status: 413, contentType: 'application/json', body: JSON.stringify({ error: 'El archivo pesa más de 10 MB.' }) }));
 }
 
-/** Rellena todo lo obligatorio. Devuelve lo que ha escrito, para comparar. */
-async function rellena(page, { conArchivo = true } = {}) {
-  const datos = {
-    jugador: 'Marc Soler Pons',
-    tutor: 'Anna Soler Riera',
-    correo: 'anna.soler@ejemplo.test',
-    alergias: 'Ninguna conocida',
-  };
-  await page.locator('[data-campo="player_name"] input').fill(datos.jugador);
-  await page.locator('[data-campo="guardian_name"] input').fill(datos.tutor);
-  await page.locator('[data-campo="guardian_email"] input').fill(datos.correo);
-  await page.locator('[data-campo="campo:alergias"] input').fill(datos.alergias);
-  await page.locator('[data-campo="cons:datos"] input[type=checkbox]').check();
+const DATOS = {
+  jugador: 'Marc Soler Pons', tutor: 'Anna Soler Riera',
+  correo: 'anna.soler@ejemplo.test', alergias: 'Ninguna conocida',
+};
+const siguiente = async (page) => {
+  await page.getByRole('button', { name: /^siguiente$/i }).click();
+  await page.waitForTimeout(300);
+};
+const texto = (page) => page.evaluate(() => document.body.innerText);
+
+/** Recorre los pasos rellenando lo obligatorio, como lo haría una persona. */
+async function rellena(page, { conArchivo = true, hastaElFinal = true } = {}) {
+  await page.locator('[data-campo="player_name"] input').fill(DATOS.jugador);
+  await siguiente(page);
+  await page.locator('[data-campo="guardian_name"] input').fill(DATOS.tutor);
+  await page.locator('[data-campo="guardian_email"] input').fill(DATOS.correo);
+  await siguiente(page);
+  await page.locator('[data-campo="campo:alergias"] input').fill(DATOS.alergias);
+  await siguiente(page);
   if (conArchivo) {
     await page.locator('[data-campo="doc:dni-jugador"] input[type=file]').setInputFiles({
       name: 'dni.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('fotodeldni'),
     });
   }
-  return datos;
+  if (!hastaElFinal) return DATOS;
+  await siguiente(page);
+  await page.locator('[data-campo="cons:datos"] input[type=checkbox]').check();
+  return DATOS;
 }
 
 const navegador = await chromium.launch({ executablePath: process.env.CHROMIUM ?? undefined });
@@ -133,35 +142,21 @@ for (const [caso, formulario, esperado] of [
   await page.goto(`${BASE}/inscripcion/${TOKEN}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(500);
 
-  /* Sólo el nombre del jugador: falta todo lo demás. */
+  await page.getByRole('button', { name: /^siguiente$/i }).click();
+  await page.waitForTimeout(400);
+  comprueba('no pasa de paso sin el nombre', /paso 1 de 5/i.test(await texto(page)));
+  comprueba('señala el campo en rojo',
+    (await page.locator('[data-campo="player_name"] input').getAttribute('class')).includes('border-bad'));
+  comprueba('y escribe el aviso', /pon el nombre/i.test(await page.locator('[data-campo="player_name"]').innerText()));
+  comprueba('dice cuántos faltan', /falta un dato/i.test(await texto(page)));
+
   await page.locator('[data-campo="player_name"] input').fill('Marc Soler');
-  await page.getByRole('button', { name: /enviar la inscripción/i }).click();
-  await page.waitForTimeout(600);
-
-  comprueba('NO se ha enviado nada al servidor', !llamo, llamo ? 'se envió' : 'no se envió');
-
-  const texto = await page.evaluate(() => document.body.innerText);
-  /* El detalle se saca con el MISMO patrón que la comprobación. Con uno más
-     flojo pescaba «Revisa el correo: falta algo.» —la ayuda de otro campo— y
-     la prueba salía en verde enseñando una frase que no era la que probaba. */
-  comprueba('dice cuántos datos faltan', /faltan \d+ datos|falta un dato/i.test(texto),
-    (texto.match(/faltan \d+ datos|falta un dato/i) ?? ['no lo dice'])[0]);
-  /* NO SE BUSCA `.text-bad` A SECAS: el asterisco de «obligatorio» ya lleva
-     esa clase, así que la comprobación pasaba siempre y no probaba nada. Se
-     mira el borde del campo y el texto del aviso, que es lo que de verdad
-     aparece sólo cuando falta el dato. */
-  const bordeTutor = await page.locator('[data-campo="guardian_name"] input').getAttribute('class');
-  comprueba('señala el campo del tutor en rojo', (bordeTutor ?? '').includes('border-bad'),
-    (bordeTutor ?? '').includes('border-bad') ? 'con borde' : 'sin borde');
-  comprueba('y escribe el aviso debajo',
-    /pon tu nombre/i.test(await page.locator('[data-campo="guardian_name"]').innerText()),
-    JSON.stringify(await page.locator('[data-campo="guardian_name"]').innerText()));
+  await siguiente(page);
+  await page.locator('[data-campo="guardian_email"] input').fill('esto-no-es-un-correo');
+  await siguiente(page);
   comprueba('avisa del correo mal puesto',
     /revisa el correo/i.test(await page.locator('[data-campo="guardian_email"]').innerText()));
-  comprueba('señala el consentimiento obligatorio',
-    await page.locator('[data-campo="cons:datos"].border-bad').count() > 0);
-  comprueba('NO señala el consentimiento opcional',
-    await page.locator('[data-campo="cons:imagen"].border-bad').count() === 0);
+  comprueba('NO se ha enviado nada al servidor', !llamo);
   await ctx.close();
 }
 
@@ -181,13 +176,9 @@ for (const [caso, formulario, esperado] of [
   await page.goto(`${BASE}/inscripcion/${TOKEN}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(500);
 
-  /* Se rellena TODO menos el consentimiento, y se deja el foco en el último
-     campo de texto: así el `blur` cae dentro del toque, que es el caso malo. */
-  await page.locator('[data-campo="player_name"] input').fill('Marc Soler');
-  await page.locator('[data-campo="guardian_name"] input').fill('Anna Soler');
-  await page.locator('[data-campo="guardian_email"] input').fill('anna@ejemplo.test');
-  await page.locator('[data-campo="campo:alergias"] input').fill('Ninguna');
-  await page.locator('[data-campo="campo:alergias"] input').focus();
+  /* Último paso con todo menos la autorización obligatoria. */
+  await rellena(page, { hastaElFinal: false });
+  await siguiente(page);
 
   const boton = page.getByRole('button', { name: /enviar la inscripción/i });
   await boton.scrollIntoViewIfNeeded();
@@ -227,23 +218,21 @@ for (const [caso, formulario, esperado] of [
   await monta(page);
   await page.goto(`${BASE}/inscripcion/${TOKEN}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(500);
-  const datos = await rellena(page, { conArchivo: false });
+  await page.locator('[data-campo="player_name"] input').fill(DATOS.jugador);
+  await siguiente(page);
+  await page.locator('[data-campo="guardian_name"] input').fill(DATOS.tutor);
+  await page.locator('[data-campo="guardian_email"] input').fill(DATOS.correo);
+  await siguiente(page);
+  await page.locator('[data-campo="campo:alergias"] input').fill(DATOS.alergias);
   await page.waitForTimeout(300);
-
-  /* Misma pestaña, recargada: es lo que pasa cuando el navegador del móvil
-     descarta la página por memoria y se vuelve atrás. */
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForTimeout(600);
-
-  comprueba('el nombre del jugador sigue ahí',
-    await page.locator('[data-campo="player_name"] input').inputValue() === datos.jugador,
-    await page.locator('[data-campo="player_name"] input').inputValue() || 'vacío');
-  comprueba('el correo sigue ahí',
-    await page.locator('[data-campo="guardian_email"] input').inputValue() === datos.correo);
-  comprueba('la pregunta del club sigue ahí',
-    await page.locator('[data-campo="campo:alergias"] input').inputValue() === datos.alergias);
-  comprueba('y el consentimiento sigue marcado',
-    await page.locator('[data-campo="cons:datos"] input[type=checkbox]').isChecked());
+  comprueba('vuelve al paso en el que iba', /paso 3 de 5/i.test(await texto(page)));
+  comprueba('la respuesta del club sigue ahí',
+    await page.locator('[data-campo="campo:alergias"] input').inputValue() === DATOS.alergias);
+  await page.getByRole('button', { name: /^atrás$/i }).click();
+  comprueba('el correo del paso anterior sigue ahí',
+    await page.locator('[data-campo="guardian_email"] input').inputValue() === DATOS.correo);
   await ctx.close();
 }
 
@@ -335,6 +324,8 @@ for (const [caso, formulario, esperado] of [
   await page.route('**/.netlify/functions/subir-documento', (r) => { subio = true; r.fulfill(j({ ok: true })); });
   await page.goto(`${BASE}/inscripcion/${TOKEN}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(500);
+
+  await rellena(page, { conArchivo: false, hastaElFinal: false });
 
   await page.locator('[data-campo="doc:dni-jugador"] input[type=file]').setInputFiles({
     name: 'enorme.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(12 * 1024 * 1024),

@@ -194,6 +194,8 @@ export default function CuotasPage() {
             </p>
           </Panel>
 
+          <QuienDebe clubId={clubId!} nombreDe={nombreDe} cambios={recibosDelMes} />
+
           {(recibosDelMes ?? []).length === 0 ? (
             <EmptyState
               title={`Sin recibos de ${periodoEnPalabras(periodo)}`}
@@ -287,6 +289,59 @@ export default function CuotasPage() {
         />
       )}
     </>
+  );
+}
+
+/**
+ * Lo que debe cada uno sumando todos los meses: la pregunta de verdad no es
+ * cómo va noviembre sino a quién hay que reclamar y cuánto.
+ */
+function QuienDebe({ clubId, nombreDe, cambios }: {
+  clubId: string; nombreDe: (id: string) => string; cambios: Recibo[];
+}) {
+  const [todos, setTodos] = useState<Recibo[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    apiRecibos.listar(clubId).then((r) => { if (vivo) setTodos(r); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [clubId, cambios]);
+
+  const deudas = new Map<string, { total: number; recibos: number; tarde: boolean }>();
+  for (const r of todos) {
+    if (r.estado !== 'pendiente') continue;
+    const d = deudas.get(r.jugadorId) ?? { total: 0, recibos: 0, tarde: false };
+    deudas.set(r.jugadorId, {
+      total: d.total + r.importe - r.pagado, recibos: d.recibos + 1, tarde: d.tarde || estaVencido(r),
+    });
+  }
+  if (deudas.size === 0) return null;
+  const filas = [...deudas].sort((a, b) => b[1].total - a[1].total);
+  const total = filas.reduce((n, [, d]) => n + d.total, 0);
+
+  return (
+    <Panel>
+      <details>
+        <summary className="flex cursor-pointer items-center gap-3 p-4 sm:p-5">
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-ink-900">Quién debe</span>
+            <span className="block text-xs text-ink-500">
+              {deudas.size === 1 ? '1 jugador' : `${deudas.size} jugadores`} · todos los meses
+            </span>
+          </span>
+          <span className="cifra shrink-0 text-lg text-ink-900">{euros(total)}</span>
+        </summary>
+        <ul className="divide-y divide-line border-t border-line">
+          {filas.map(([id, d]) => (
+            <li key={id} className="flex items-center gap-3 px-4 py-2.5 sm:px-5">
+              <span className="min-w-0 flex-1 truncate text-sm text-ink-900">{nombreDe(id)}</span>
+              {d.tarde && <Tag size="sm" tone="bad">Vencido</Tag>}
+              <span className="shrink-0 text-xs text-ink-500">{d.recibos === 1 ? '1 recibo' : `${d.recibos} recibos`}</span>
+              <span className="w-20 shrink-0 text-right text-sm tabular-nums text-ink-900">{euros(d.total)}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </Panel>
   );
 }
 
