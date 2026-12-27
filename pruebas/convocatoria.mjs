@@ -83,6 +83,31 @@ await page.waitForTimeout(600);
 const ficha = await page.locator('main').innerText();
 comprueba('la ficha suma sus goles y minutos', /70\s*Minutos/i.test(ficha) && /2\s*Goles/i.test(ficha));
 
+console.log('\n  el enlace de la familia\n');
+{
+  const movil = await navegador.newContext({ viewport: { width: 393, height: 852 } });
+  const p = await movil.newPage();
+  let respuesta = 'pendiente';
+  let enviado = null;
+  await p.route('**/rest/v1/rpc/convocatoria_publica', (r) => r.fulfill(j({
+    abierta: true, club: 'CE Exemple', escudo: null, equipo: 'Cadete A', rival: 'CE Andratx', casa: true,
+    fecha: '2027-01-10', hora: '11:00', campo: 'Campo', citacion: '10:00', lugar: 'Vestuarios',
+    equipacion: 'Azul', notas: '', jugadores: [{ id: 'p0', nombre: 'Ainhoa R.', respuesta }],
+  })));
+  await p.route('**/rest/v1/rpc/responder_convocatoria', (r) => {
+    enviado = r.request().postDataJSON();
+    respuesta = enviado.p_respuesta;
+    return r.fulfill({ status: 204 });
+  });
+  await p.goto(`${BASE}/convocatoria/abc`, { waitUntil: 'networkidle' });
+  comprueba('se abre sin cuenta y lleva la marca', /Hecho con\s*Playoff360/.test(await p.locator('body').innerText()));
+  await p.getByRole('button', { name: 'Ainhoa R.: No va' }).click();
+  await p.waitForTimeout(400);
+  comprueba('«No va» llega al servidor', enviado?.p_respuesta === 'rechazada' && enviado?.p_token === 'abc');
+  comprueba('y queda marcado', await p.getByRole('button', { name: 'Ainhoa R.: No va' }).getAttribute('aria-pressed') === 'true');
+  if (process.env.FOTOS) await p.screenshot({ path: `${process.env.FOTOS}/familia.png` });
+}
+
 await navegador.close();
 if (fallos) { console.log(`\n  ✗ ${fallos} mal\n`); process.exit(1); }
 console.log('\n  Convocatoria y resultado se guardan.\n');

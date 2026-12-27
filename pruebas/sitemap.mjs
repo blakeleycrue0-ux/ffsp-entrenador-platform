@@ -54,7 +54,7 @@ const canonico = lee('src/components/Canonico.tsx');
                          dirección así no entra en un mapa que se le entrega a
                          Google. Se sirve a quien tiene el enlace y a nadie
                          más. */
-const NO_SE_INDEXAN = ['/entrar', '/inscripcion/:token'];
+const NO_SE_INDEXAN = ['/entrar', '/inscripcion/:token', '/convocatoria/:token'];
 
 const enElCodigo = [...app.matchAll(/<Route\s+path="(\/[^"]*)"/g)]
   .map((m) => m[1])

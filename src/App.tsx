@@ -38,6 +38,7 @@ const StatsPage = lazy(cargaDiferida(() => import('@/features/stats/StatsPage'))
 const CuotasPage = lazy(cargaDiferida(() => import('@/features/cuotas/CuotasPage')));
 const InscripcionesPage = lazy(cargaDiferida(() => import('@/features/inscripciones/InscripcionesPage')));
 const FormularioDeInscripcion = lazy(cargaDiferida(() => import('@/features/inscripciones/FormularioDeInscripcion')));
+const ConvocatoriaPublica = lazy(cargaDiferida(() => import('@/features/matches/ConvocatoriaPublica')));
 const SettingsPage = lazy(cargaDiferida(() => import('@/features/settings/SettingsPage')));
 const BillingPage = lazy(cargaDiferida(() => import('@/features/billing/BillingPage')));
 const ProfilePage = lazy(cargaDiferida(() => import('@/features/settings/ProfilePage')));
@@ -122,6 +123,8 @@ export default function App() {
             Tampoco lleva `AppShell`: ni menú, ni barra de abajo, ni buscador
             —nada donde pulsar que le pida una contraseña que no tiene—. */}
         <Route path="/inscripcion/:token" element={<FormularioDeInscripcion />} />
+        {/* Igual de fuera: la abre una familia desde el grupo, sin cuenta. */}
+        <Route path="/convocatoria/:token" element={<ConvocatoriaPublica />} />
 
         <Route
           path="/app"
