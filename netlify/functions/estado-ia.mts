@@ -21,14 +21,15 @@
  * función, que falla con el nombre exacto.
  */
 
+import { hayModelo } from './_modelo.mts';
+
 const NECESARIAS = [
-  'ANTHROPIC_API_KEY',
   'SUPABASE_URL',
   'SUPABASE_SERVICE_ROLE_KEY',
 ] as const;
 
 export default async (): Promise<Response> => {
-  const listo = NECESARIAS.every((n) => Boolean(process.env[n]));
+  const listo = hayModelo() && NECESARIAS.every((n) => Boolean(process.env[n]));
   return new Response(JSON.stringify({ listo }), {
     status: 200,
     headers: {

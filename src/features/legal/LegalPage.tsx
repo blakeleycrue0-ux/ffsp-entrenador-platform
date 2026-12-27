@@ -215,8 +215,12 @@ export default function LegalPage() {
                   Los datos se alojan en la infraestructura de Supabase, en servidores situados en{' '}
                   <strong>Irlanda (Unión Europea)</strong>. La web y las funciones de cobro las sirve
                   Netlify, y el correo sale por <strong>Brevo (Sendinblue SAS, Francia)</strong>, que
-                  trata únicamente la dirección y el nombre de quien tiene la cuenta. No hay
-                  transferencias internacionales de datos fuera del Espacio Económico Europeo.{' '}
+                  trata únicamente la dirección y el nombre de quien tiene la cuenta.{' '}
+                  <strong>Sólo si se usa el asistente</strong>, la pregunta y los nombres de pila,
+                  dorsales y asistencia del equipo se envían a Google (Gemini) o Anthropic para
+                  contestarla, y el texto de la respuesta a ElevenLabs para ponerle voz; son empresas
+                  de Estados Unidos. Al hablarle, el reconocimiento de voz lo hace el propio navegador,
+                  que puede usar los servidores de su fabricante.{' '}
                   <Pendiente>contratos de encargado de tratamiento con ambos proveedores</Pendiente>
                 </p>
               </section>

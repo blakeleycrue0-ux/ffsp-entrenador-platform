@@ -7,7 +7,7 @@
  *
  * ── LA CLAVE VIVE AQUÍ Y EN NINGÚN OTRO SITIO ──────────────────────────────
  *
- * `ANTHROPIC_API_KEY` se lee de las variables de entorno del servidor. No está
+ * `GEMINI_API_KEY` o `ANTHROPIC_API_KEY` se lee de las variables de entorno del servidor. No está
  * en el repositorio, no se devuelve en ninguna respuesta y no llega al
  * navegador. Si estuviera en el navegador, cualquiera que abriera las
  * herramientas de desarrollo podría gastar la cuenta entera: una clave
@@ -35,9 +35,7 @@
 
 import { admin, error, json, protegido, quienLlama } from './_comun.mts';
 import { contextoDelEquipo } from './_contexto.mts';
-
-const MODELO = 'claude-opus-5-5';
-const VERSION = '2026-10-21';
+import { hayModelo, responde, SinRespuesta } from './_modelo.mts';
 
 /** Lo que se le dice al modelo antes de nada, y manda sobre lo que pida nadie. */
 const INSTRUCCIONES = `Eres el asistente de Playoff360, una herramienta de gestión para clubes deportivos de base. Hablas con alguien del cuerpo técnico de un equipo.
@@ -58,7 +56,16 @@ LO QUE NO HACES NUNCA
 - No das consejo médico. Ni diagnósticos, ni tiempos de recuperación, ni si alguien puede o no puede jugar o entrenar por una lesión. Quienes juegan son MENORES de edad. Si te preguntan por una lesión, di que eso lo tiene que ver un profesional sanitario y sigue con lo que sí puedes: adaptar la sesión a quien esté disponible.
 - No opinas sobre el físico, el peso ni la alimentación de nadie.
 - No te inventas funciones de Playoff360. Si no sabes si algo se puede hacer en la aplicación, dilo.
-- Solo tienes nombres de pila. No pidas apellidos, teléfonos ni datos de contacto, y si te los dan, no los repitas.`;
+- Solo tienes nombres de pila. No pidas apellidos, teléfonos ni datos de contacto, y si te los dan, no los repitas.
+
+TE OYEN, NO TE LEEN
+Tu respuesta se dice en voz alta. Dos o tres frases, sin listas, sin asteriscos y sin símbolos.
+
+LO QUE PUEDES HACER EN LA APLICACIÓN
+Sólo dos cosas. Para hacer una, añade al final, en una línea aparte, una sola orden:
+[[abrir:RUTA]] para enseñar una pantalla. RUTA es una de: /app, /app/calendario, /app/plantilla, /app/disponibilidad, /app/analiticas, /app/entrenamientos, /app/partidos, /app/ejercicios, /app/cuotas, /app/inscripciones.
+[[entreno:{"titulo":"…","fecha":"AAAA-MM-DD","hora":"HH:MM","minutos":90,"objetivo":"…","bloques":[{"titulo":"Calentamiento","minutos":15}]}]] para PROPONER un entrenamiento. La aplicación pregunta antes de guardarlo: no digas que ya está guardado, di lo que propones y pregunta si lo apuntas. Si no te dicen día u hora, usa los habituales del equipo.
+No hay más órdenes. Si te piden otra cosa (borrar, cobrar, pasar lista), di que eso hay que hacerlo en la pantalla y ábrela.`;
 
 export default protegido('entrenador', async (req: Request): Promise<Response> => {
   if (req.method !== 'POST') return error('Método no permitido', 405);
@@ -66,10 +73,9 @@ export default protegido('entrenador', async (req: Request): Promise<Response> =
   const quien = await quienLlama(req);
   if (!quien) return error('Tu sesión ha caducado. Vuelve a entrar.', 401);
 
-  const clave = process.env.ANTHROPIC_API_KEY;
   /* Se dice que falta la configuración, no que el asistente «no está
      disponible»: lo segundo manda a buscar el fallo donde no está. */
-  if (!clave) return error('El asistente todavía no está configurado en este servidor.', 503);
+  if (!hayModelo()) return error('El asistente todavía no está configurado en este servidor.', 503);
 
   const cuerpo = await req.json().catch(() => null) as
     | { teamId?: string; mensajes?: { role: string; content: string }[] }
@@ -97,44 +103,19 @@ export default protegido('entrenador', async (req: Request): Promise<Response> =
   /* Sólo las últimas vueltas: una conversación larga se vuelve cara y, pasado
      cierto punto, el principio ya no cambia la respuesta. */
   const historia = mensajes.slice(-12).map((m) => ({
-    role: m.role === 'assistant' ? 'assistant' : 'user',
+    role: m.role === 'assistant' ? 'assistant' as const : 'user' as const,
     content: String(m.content ?? '').slice(0, 4000),
   }));
+  /* La conversación tiene que empezar por quien pregunta. */
+  while (historia.length && historia[0].role !== 'user') historia.shift();
 
-  const respuesta = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': clave,
-      'anthropic-version': VERSION,
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: MODELO,
-      max_tokens: 1200,
-      system: `${INSTRUCCIONES}\n\n═══ DATOS REALES DE ESTE EQUIPO ═══\n${contexto.texto}`,
-      messages: historia,
-    }),
-  });
-
-  if (!respuesta.ok) {
-    /* El motivo real, no «no se ha podido conectar». Pero el cuerpo del error
-       de la API puede repetir cabeceras, así que se recorta y nunca se
-       devuelve entero. */
-    const detalle = await respuesta.text().catch(() => '');
-    console.error('entrenador: la API respondió', respuesta.status, detalle.slice(0, 500));
-    if (respuesta.status === 401) return error('La clave del asistente no vale. Hay que revisarla en el servidor.', 503);
-    if (respuesta.status === 429) return error('Ahora mismo hay demasiadas preguntas a la vez. Prueba en un minuto.', 429);
-    return error('El asistente no ha podido contestar. Inténtalo otra vez.', 502);
+  let texto: string;
+  try {
+    texto = await responde(`${INSTRUCCIONES}\n\n═══ DATOS REALES DE ESTE EQUIPO ═══\n${contexto.texto}`, historia);
+  } catch (e) {
+    if (e instanceof SinRespuesta) return error(e.message, e.estado);
+    throw e;
   }
-
-  const datos = await respuesta.json() as { content?: { type: string; text?: string }[] };
-  const texto = (datos.content ?? [])
-    .filter((b) => b.type === 'text')
-    .map((b) => b.text ?? '')
-    .join('')
-    .trim();
-
-  if (!texto) return error('El asistente ha contestado en blanco. Inténtalo otra vez.', 502);
 
   /* Se devuelve también QUÉ MIRÓ. Que se pueda comprobar de dónde sale una
      respuesta es la diferencia entre una herramienta y un oráculo. */
