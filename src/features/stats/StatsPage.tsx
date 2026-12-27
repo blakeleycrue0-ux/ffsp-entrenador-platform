@@ -17,12 +17,13 @@ import {
   type PlayerAttendance,
 } from '@/store/selectors';
 import {
-  Desplegable, EmptyState, PageHeader, Panel, PanelHeader, Segmented, Select, Tooltip,
+  Desplegable, EmptyState, PageHeader, Panel, PanelHeader, Segmented, Select, Tabs, Tooltip,
 } from '@/components/ui';
 import { Avatar, Meter } from '@/components/ui';
 import { BarTrend, LineTrend } from '@/components/domain/Charts';
 import { cn, dayShort, shortDate } from '@/lib/utils';
 import { useAnchura } from '@/components/layout/AppShell';
+import { ResumenDeTemporada, TablaDePlantilla } from './Temporada';
 
 /** Un porcentaje que puede no existir. Nunca se dibuja como 0 %. */
 const Pct = ({ value, className }: { value: number | null; className?: string }) =>
@@ -40,6 +41,7 @@ export default function StatsPage() {
   const { data, teamId, setTeamId } = useClub();
   const teams = visibleTeams(data);
   const [periodo, setPeriodo] = useState<Periodo>('8');
+  const [vista, setVista] = useState('resumen');
 
   const team = teams.find((t) => t.id === teamId);
   const squad = useMemo(() => squadOf(data, teamId).filter((p) => !p.archivedAt), [data, teamId]);
@@ -82,16 +84,32 @@ export default function StatsPage() {
     </Select>
   );
 
-  if (records.length === 0) {
+  const pestañas = (
+    <Tabs
+      className="mb-4 print:hidden"
+      value={vista}
+      onChange={setVista}
+      tabs={[
+        { id: 'resumen', label: 'Resumen' },
+        { id: 'plantilla', label: 'Jugadoras' },
+        { id: 'asistencia', label: 'Asistencia' },
+      ]}
+    />
+  );
+
+  if (vista !== 'asistencia' || records.length === 0) {
     return (
       <>
         <PageHeader actions={selector} />
-        <Panel>
+        {pestañas}
+        {vista === 'resumen' && <ResumenDeTemporada teamId={teamId} />}
+        {vista === 'plantilla' && <TablaDePlantilla teamId={teamId} />}
+        {vista === 'asistencia' && <Panel>
           <EmptyState size="pleno"
             title="Todavía no hay asistencia registrada"
             description="Pasa lista en un par de entrenamientos y aquí aparecerá la evolución del equipo. No mostramos cifras hasta que existan."
           />
-        </Panel>
+        </Panel>}
       </>
     );
   }
@@ -114,6 +132,7 @@ export default function StatsPage() {
           </>
         }
       />
+      {pestañas}
 
       {/* ── Las cifras ───────────────────────────────────────────────────────
           Cuatro cifras, no cuatro tarjetas. Estaban cada una dentro de su caja

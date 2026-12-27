@@ -1331,3 +1331,9 @@
    pantallas ya descargadas no llega a parpadear. */
 @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
 .esperando { animation: aparecer 0.25s ease-out 0.22s backwards; }
+
+/* Al imprimir sólo sale lo que se está mirando: sin cabecera ni barras. */
+@media print {
+  header, aside, nav { display: none !important; }
+  .grid-table .sticky { position: static; }
+}

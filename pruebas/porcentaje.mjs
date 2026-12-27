@@ -40,6 +40,8 @@ comprueba('y dice que fue justificada', /Justificada/.test(ficha));
 
 await page.goto(`${BASE}/app/analiticas`, { waitUntil: 'networkidle' });
 await page.waitForTimeout(600);
+await page.getByRole('tab', { name: 'Asistencia' }).click();
+await page.waitForTimeout(300);
 const datos = await page.locator('main').innerText();
 comprueba('en analíticas sale 1 de 2', /1 de 2 sin venir/i.test(datos), datos.match(/\d+ de \d+ sin venir/)?.[0]);
 
