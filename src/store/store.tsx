@@ -414,8 +414,12 @@ export function ClubProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'match/remove', id });
       },
       async saveCallup(callup) {
+        /* Si ya existe, se pinta antes de que conteste el servidor. Esperando,
+           dos toques seguidos partían de la misma lista vieja y el segundo
+           borraba el primero. */
+        if (callup.id) dispatch({ type: 'callup/put', callup });
         const saved = await db.saveCallup(callup);
-        dispatch({ type: 'callup/put', callup: saved });
+        if (!callup.id) dispatch({ type: 'callup/put', callup: saved });
         return saved;
       },
 

@@ -4,6 +4,8 @@ import {
   ArrowLeft, Cake, Footprints, PencilLine, Phone, Shield, Target, TrendingUp, User,
 } from 'lucide-react';
 import { useClub } from '@/store/store';
+import { enPartidos, tanteo } from '@/store/partidos';
+import { useDeporte } from '@/services/useDeporte';
 import { playerAttendance, visibleTeams } from '@/store/selectors';
 import { canSeePersonalData } from '@/services/auth';
 import { Avatar, Tag, Panel, LinkButton, Figure, Tabs } from '@/components/ui';
@@ -18,6 +20,7 @@ export default function PlayerDetail() {
   const { playerId = '' } = useParams();
   const { data } = useClub();
   const [tab, setTab] = useState('asistencia');
+  const { tantos } = tanteo(useDeporte().code);
 
   const player = data.players.find((p) => p.id === playerId);
   const allowed = player && visibleTeams(data).some((t) => t.id === player.teamId);
@@ -41,6 +44,7 @@ export default function PlayerDetail() {
   if (!player || !allowed) return <Navigate to="/app/plantilla" replace />;
 
   const team = data.teams.find((t) => t.id === player.teamId);
+  const jugado = enPartidos(data, player.id);
   const canSeeContact = canSeePersonalData(data.profile);
 
   return (
@@ -116,10 +120,10 @@ export default function PlayerDetail() {
         {/* Estadísticas de temporada */}
         <div className="grid grid-cols-3 divide-x divide-ink-100 border-t border-ink-100 sm:grid-cols-6">
           {[
-            ['Partidos', player.stats.matches],
-            ['Minutos', player.stats.minutes],
-            ['Goles', player.stats.goals],
-            ['Asistencias', player.stats.assists],
+            ['Partidos', jugado.partidos],
+            ['Minutos', jugado.minutos],
+            [tantos, jugado.tantos],
+            ['Asistencias', jugado.asistencias],
             ['Amarillas', player.stats.yellow],
             ['Rojas', player.stats.red],
           ].map(([label, value]) => (
@@ -225,9 +229,9 @@ export default function PlayerDetail() {
               <p className="mt-1 text-sm text-muted">Datos acumulados de la temporada {team?.season}.</p>
               <div className="mt-5 space-y-4">
                 {[
-                  ['Minutos por partido', Math.round(player.stats.minutes / Math.max(1, player.stats.matches)), 90],
-                  ['Goles', player.stats.goals, 10],
-                  ['Asistencias', player.stats.assists, 10],
+                  ['Minutos por partido', Math.round(jugado.minutos / Math.max(1, jugado.partidos)), 90],
+                  [tantos, jugado.tantos, 10],
+                  ['Asistencias', jugado.asistencias, 10],
                 ].map(([label, value, max]) => (
                   <div key={label as string}>
                     <div className="flex items-baseline justify-between">
