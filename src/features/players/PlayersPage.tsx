@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Plus, Search, Upload } from 'lucide-react';
 import { useClub } from '@/store/store';
+import { enPartidos } from '@/store/partidos';
 import { playerAttendance, visibleTeams } from '@/store/selectors';
 import {
   Avatar, Button, EmptyState, Input, LinkButton, PageHeader, Panel, Segmented, Select, Tag,
@@ -244,11 +245,11 @@ export default function PlayersPage() {
                   <p className="text-2xs text-ink-500">asistencia</p>
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-ink-800 tabular-nums">{p.stats.matches}</p>
+                  <p className="text-sm font-semibold text-ink-800 tabular-nums">{enPartidos(data, p.id).partidos}</p>
                   <p className="text-2xs text-ink-500">partidos</p>
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-ink-800 tabular-nums">{p.stats.goals}</p>
+                  <p className="text-sm font-semibold text-ink-800 tabular-nums">{enPartidos(data, p.id).tantos}</p>
                   <p className="text-2xs text-ink-500">goles</p>
                 </div>
               </div>

@@ -5,11 +5,11 @@
  * jugadores y se comparte la lista. Todo ocurre en esta pantalla.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, CalendarClock, CheckCheck, ClipboardCopy, Clock, MapPin, PencilLine, Shirt,
-  Users,
+  Send, Users,
 } from 'lucide-react';
 import { useClub } from '@/store/store';
 import { clubShortName, squadOf, playerAttendance, visibleTeams } from '@/store/selectors';
@@ -20,7 +20,9 @@ import { useToast } from '@/components/ui/Toast';
 import { AvailabilityDot, disponibilidad, respuesta } from '@/components/domain/StatusBits';
 import { cn, longDate, relativeDay, relativeTime } from '@/lib/utils';
 import { humanError } from '@/services/supabase';
-import type { Callup } from '@/types';
+import type { Callup, CallupResponse } from '@/types';
+import { useDeporte } from '@/services/useDeporte';
+import { Resultado } from './Resultado';
 import { useAnchura } from '@/components/layout/AppShell';
 
 export default function MatchDetail() {
@@ -30,6 +32,7 @@ export default function MatchDetail() {
   const { data, actions } = useClub();
   const ownName = clubShortName(data);
   const toast = useToast();
+  const deporte = useDeporte();
 
   const [tab, setTab] = useState('convocatoria');
   const [preview, setPreview] = useState(false);
@@ -50,14 +53,16 @@ export default function MatchDetail() {
   /* ── Crear convocatoria: parte de quien está disponible, y tú decides ── */
   const createCallup = async () => {
     const eligible = squad.filter((p) => ['disponible', 'duda'].includes(p.availability.status));
-    const chosen = new Set(eligible.slice(0, 16).map((p) => p.id));
+    const plazas = deporte.convocatoria ?? 16;
+    const chosen = new Set(eligible.slice(0, plazas).map((p) => p.id));
 
     const fresh: Callup = {
       id: '',
       matchId: match.id,
       teamId: match.teamId,
-      slots: 16,
-      meetingTime: '16:30',
+      slots: plazas,
+      /* Una hora antes del partido; antes salía siempre «16:30». */
+      meetingTime: horaAntes(match.start),
       meetingPlace: match.venue ? `Vestuarios · ${match.venue}` : '',
       kit: '',
       notes: '',
@@ -84,8 +89,24 @@ export default function MatchDetail() {
 
   const toggle = (playerId: string) => {
     if (!callup) return;
+    /* Quien entró en la plantilla después de crear la convocatoria no tiene
+       línea, y tocarla no hacía nada. */
+    const esta = callup.entries.some((e) => e.playerId === playerId);
     patchCallup({
-      entries: callup.entries.map((e) => (e.playerId === playerId ? { ...e, selected: !e.selected } : e)),
+      entries: esta
+        ? callup.entries.map((e) => (e.playerId === playerId ? { ...e, selected: !e.selected } : e))
+        : [...callup.entries, { playerId, selected: true, response: 'pendiente' }],
+    });
+  };
+
+  /** Pendiente → va → no puede → pendiente. */
+  const responder = (playerId: string) => {
+    if (!callup) return;
+    const orden: CallupResponse[] = ['pendiente', 'confirmada', 'rechazada'];
+    patchCallup({
+      entries: callup.entries.map((e) => (e.playerId === playerId
+        ? { ...e, response: orden[(orden.indexOf(e.response) + 1) % 3], respondedAt: new Date().toISOString() }
+        : e)),
     });
   };
 
@@ -99,12 +120,20 @@ export default function MatchDetail() {
   const callupText = [
     `Convocatoria · ${fixture}`,
     `${longDate(match.date)} · ${match.start} · ${match.venue || 'Campo por confirmar'}`,
+    callup?.meetingTime ? `Citación: ${callup.meetingTime}${callup.meetingPlace ? ` · ${callup.meetingPlace}` : ''}` : '',
+    callup?.kit ? `Equipación: ${callup.kit}` : '',
     '',
     ...selected.map((e) => {
       const p = squad.find((x) => x.id === e.playerId);
       return p ? `${p.number}. ${p.name}` : '';
     }).filter(Boolean),
-  ].join('\n');
+    callup?.notes ? `\n${callup.notes}` : '',
+  ].filter((l, i, todas) => l !== '' || todas[i - 1] !== '').join('\n').trim();
+
+  const compartir = () => {
+    window.open(`https://wa.me/?text=${encodeURIComponent(callupText)}`, '_blank', 'noreferrer');
+    patchCallup({ status: 'enviada', sentAt: new Date().toISOString() });
+  };
 
   return (
     <>
@@ -163,6 +192,7 @@ export default function MatchDetail() {
         onChange={setTab}
         tabs={[
           { id: 'convocatoria', label: 'Convocatoria' },
+          { id: 'resultado', label: 'Resultado' },
           { id: 'detalles', label: 'Detalles y notas' },
         ]}
       />
@@ -231,16 +261,15 @@ export default function MatchDetail() {
                   {squad.map((p) => {
                     const entry = callup.entries.find((e) => e.playerId === p.id);
                     const blocked = !['disponible', 'duda'].includes(p.availability.status);
-                    const rate = attendance.find((a) => a.player.id === p.id)?.rate ?? 0;
+                    const rate = attendance.find((a) => a.player.id === p.id)?.rate ?? null;
                     return (
-                      <li key={p.id}>
+                      <li key={p.id} className={cn('flex items-center', entry?.selected && 'bg-ink-50/60')}>
                         <button
                           disabled={blocked}
                           onClick={() => toggle(p.id)}
                           className={cn(
-                            'flex w-full items-center gap-3.5 px-4 py-3 text-left transition-colors sm:px-5',
+                            'flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition-colors sm:px-5',
                             blocked ? 'cursor-not-allowed opacity-55' : 'hover:bg-ink-50/40',
-                            entry?.selected && 'bg-ink-50/60',
                           )}
                         >
                           <span
@@ -263,24 +292,25 @@ export default function MatchDetail() {
                             </span>
                           </span>
 
-                          <span className="hidden w-16 text-right text-xs text-ink-500 tabular-nums sm:block">
-                            {rate}%
+                          <span className="w-10 shrink-0 text-right text-xs text-ink-500 tabular-nums" title="Asistencia a entrenar">
+                            {rate === null ? '—' : `${rate}%`}
                           </span>
-
-                          <span className="shrink-0">
-                            {blocked ? (
-                              <Tag tone="bad" size="sm">
-                                {disponibilidad(p.availability.status).label}
-                              </Tag>
-                            ) : entry?.selected ? (
-                              <Tag tone={respuesta(entry.response).tone} size="sm">
-                                {respuesta(entry.response).label}
-                              </Tag>
-                            ) : (
-                              <span className="text-xs text-ink-500">No convocada</span>
-                            )}
-                          </span>
+                          {blocked && (
+                            <Tag tone="bad" size="sm">{disponibilidad(p.availability.status).label}</Tag>
+                          )}
                         </button>
+                        {!blocked && entry?.selected && (
+                          <button
+                            type="button"
+                            onClick={() => responder(p.id)}
+                            aria-label={`Respuesta de ${p.shortName}: ${respuesta(entry.response).label}. Toca para cambiarla`}
+                            className="flex h-11 shrink-0 items-center pr-4 sm:pr-5"
+                          >
+                            <Tag tone={respuesta(entry.response).tone} size="sm">
+                              {respuesta(entry.response).label}
+                            </Tag>
+                          </button>
+                        )}
                       </li>
                     );
                   })}
@@ -329,9 +359,11 @@ export default function MatchDetail() {
                     >
                       Copiar la convocatoria
                     </Button>
+                    <Button block variant="secondary" icon={<Send size={15} />} disabled={selected.length === 0} onClick={compartir}>
+                      Enviar por WhatsApp
+                    </Button>
                     <p className="text-xs leading-relaxed text-muted">
-                      La plataforma no envía mensajes: prepara la lista y tú la compartes por donde ya
-                      habléis con el equipo.
+                      El mensaje lo mandas tú. Apunta quién puede tocando «Pendiente» junto a cada nombre.
                     </p>
                   </div>
 
@@ -348,26 +380,24 @@ export default function MatchDetail() {
                   </h2>
                   <div className="mt-3.5 space-y-3">
                     <Field label="Hora de citación">
-                      <Input value={callup.meetingTime} onChange={(e) => patchCallup({ meetingTime: e.target.value })} />
+                      <Guardado valor={callup.meetingTime} alGuardar={(v) => patchCallup({ meetingTime: v })} />
                     </Field>
                     <Field label="Lugar">
-                      <Input value={callup.meetingPlace} onChange={(e) => patchCallup({ meetingPlace: e.target.value })} />
+                      <Guardado valor={callup.meetingPlace} alGuardar={(v) => patchCallup({ meetingPlace: v })} />
                     </Field>
                     <Field label="Equipación">
-                      <Input value={callup.kit} onChange={(e) => patchCallup({ kit: e.target.value })} />
+                      <Guardado valor={callup.kit} alGuardar={(v) => patchCallup({ kit: v })} />
                     </Field>
                     <Field label="Notas para las familias">
-                      <Textarea
-                        value={callup.notes ?? ''}
-                        onChange={(e) => patchCallup({ notes: e.target.value })}
-                        className="min-h-[70px]"
-                      />
+                      <Guardado largo valor={callup.notes ?? ''} alGuardar={(v) => patchCallup({ notes: v })} />
                     </Field>
                   </div>
                 </Panel>
               </div>
             </div>
           ))}
+
+        {tab === 'resultado' && <Resultado key={match.id} match={match} callup={callup} squad={squad} />}
 
         {tab === 'detalles' && (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -393,7 +423,7 @@ export default function MatchDetail() {
             </Panel>
 
             <Panel className="p-5">
-              <h2 className="text-base font-semibold">Notas de la entrenador</h2>
+              <h2 className="text-base font-semibold">Notas del cuerpo técnico</h2>
               {match.notes ? (
                 <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-ink-600">{match.notes}</p>
               ) : (
@@ -423,4 +453,28 @@ export default function MatchDetail() {
       )}
     </>
   );
+}
+
+/** «17:30» → «16:30». Si la hora no se entiende, se deja en blanco. */
+function horaAntes(hora: string): string {
+  const m = hora.match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return '';
+  return `${String((Number(m[1]) + 23) % 24).padStart(2, '0')}:${m[2]}`;
+}
+
+/**
+ * Un campo que se guarda al salir de él. Guardando en cada tecla, el texto que
+ * volvía del servidor pisaba lo que se seguía escribiendo.
+ */
+function Guardado({ valor, alGuardar, largo, id }: {
+  valor: string; alGuardar: (v: string) => void; largo?: boolean; id?: string;
+}) {
+  const [v, setV] = useState(valor);
+  useEffect(() => setV(valor), [valor]);
+  const props = {
+    id, value: v,
+    onChange: (e: { target: { value: string } }) => setV(e.target.value),
+    onBlur: () => { if (v !== valor) alGuardar(v); },
+  };
+  return largo ? <Textarea {...props} className="min-h-[70px]" /> : <Input {...props} />;
 }

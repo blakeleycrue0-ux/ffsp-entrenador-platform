@@ -298,6 +298,12 @@ export interface CallupEntry {
   response: CallupResponse;
   respondedAt?: string;
   reason?: string;
+  /* Lo que hizo en el partido. Se rellena al apuntar el resultado. */
+  minutes?: number;
+  goals?: number;
+  assists?: number;
+  yellow?: number;
+  red?: number;
 }
 
 export interface Callup {
