@@ -931,7 +931,8 @@ export function StatTile({
   const inner = (
     <>
       <p className="truncate text-2xs font-medium uppercase tracking-[0.07em] text-ink-500">{label}</p>
-      <p className={cn('mt-1.5 font-display text-xl font-semibold leading-none tabular-nums', color)}>{value}</p>
+      {/* Se encoge en el móvil: «4200,00 €» se salía de la baldosa. */}
+      <p className={cn('mt-1.5 font-display text-[clamp(0.95rem,4.3vw,1.25rem)] font-semibold leading-none tabular-nums', color)}>{value}</p>
       {hint && <p className="mt-1 truncate text-2xs text-ink-500">{hint}</p>}
     </>
   );

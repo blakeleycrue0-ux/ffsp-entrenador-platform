@@ -78,16 +78,28 @@ export const callupOfMatch = (data: ClubData, matchId?: string): Callup | undefi
 /* ─────────────────────────────────── Asistencia ──────────────────────────── */
 
 /**
- * Regla de la casa: el porcentaje de asistencia se calcula **sólo sobre las
- * sesiones en las que la jugador podía estar y se pasó lista**. Una falta
- * justificada, una lesión o una sesión sin registrar no cuentan como cero: no
- * hay dato, y así se dice. Por eso el porcentaje puede ser `null`.
+ * Regla de la casa: el porcentaje es «veces que vino» entre «veces que se pasó
+ * lista». Una falta justificada o por lesión CUENTA COMO NO HABER VENIDO: quien
+ * va a un entrenamiento y falta al otro, aunque avise, ha ido a la mitad.
+ *
+ * Antes las justificadas quedaban fuera de la cuenta, y alguien con un
+ * entrenamiento y nueve faltas justificadas salía con un 100 %. Se leía como
+ * que había ido a todo. El motivo de la falta no se pierde: se enseña al lado.
+ *
+ * Lo que sigue sin contar es una sesión sin lista: ahí no hay dato. Por eso el
+ * porcentaje puede ser `null`.
  */
 
-/** Marcas que entran en el cálculo: estar o no estar pudiendo estar. */
-const CUENTAN: AttendanceMark[] = ['presente', 'tarde', 'ausente'];
+/** Marcas que entran en el cálculo: todas las que alguien ha puesto. */
+const CUENTAN: AttendanceMark[] = ['presente', 'tarde', 'justificada', 'lesionada', 'ausente'];
 /** Marcas que se consideran «ha venido». */
 const PRESENTES: AttendanceMark[] = ['presente', 'tarde'];
+
+/** El porcentaje de un puñado de marcas sueltas. `null` si no hay ninguna. */
+export const rateOfMarks = (marks: AttendanceMark[]): number | null => {
+  const computable = marks.filter((m) => CUENTAN.includes(m)).length;
+  return computable === 0 ? null : pct(marks.filter((m) => PRESENTES.includes(m)).length, computable);
+};
 
 export const summarizeRecord = (record: AttendanceRecord | undefined, squadSize: number) => {
   const marks = Object.values(record?.marks ?? {}).map((m) => m.mark);

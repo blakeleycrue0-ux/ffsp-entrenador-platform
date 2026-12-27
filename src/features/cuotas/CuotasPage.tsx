@@ -119,12 +119,17 @@ export default function CuotasPage() {
        con medio segundo de espera cada uno no se hacen. Si falla, se
        devuelve la lista como estaba y se dice. */
     setRecibos(antes.map((x) => (x.id === r.id
-      ? { ...x, estado: pagado ? 'pagado' : 'pendiente', pagadoEl: pagado ? new Date().toISOString() : null }
+      ? {
+          ...x,
+          estado: pagado ? 'pagado' : 'pendiente',
+          pagado: pagado ? x.importe : 0,
+          pagadoEl: pagado ? new Date().toISOString() : null,
+        }
       : x)));
-    const bien = await apiRecibos.marcar(r.id, pagado ? 'pagado' : 'pendiente');
-    if (!bien) {
+    const res = await apiRecibos.marcar(r.id, pagado ? 'pagado' : 'pendiente', { importe: r.importe });
+    if (!res.ok) {
       setRecibos(antes);
-      toast.error('No se ha podido guardar', 'Vuelve a intentarlo.');
+      toast.error('No se ha podido guardar', res.motivo);
     }
   };
 
@@ -219,6 +224,9 @@ export default function CuotasPage() {
                         <p className="truncate text-sm font-medium text-ink-900">{nombreDe(r.jugadorId)}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-500">
                           <span>{euros(r.importe)}</span>
+                          {r.estado === 'pendiente' && r.pagado > 0 && (
+                            <span className="text-warn">faltan {euros(r.importe - r.pagado)}</span>
+                          )}
                           <span aria-hidden className="text-ink-500">·</span>
                           <span className="truncate">{r.concepto}</span>
                           {r.estado === 'exento' && <Tag size="sm">Exento</Tag>}
@@ -446,13 +454,26 @@ function DetalleRecibo({
   const [forma, setForma] = useState<FormaDePago>(recibo.forma ?? 'efectivo');
   const [nota, setNota] = useState(recibo.nota);
   const [ocupado, setOcupado] = useState(false);
+  /** En euros, como lo escribe quien cobra: «100» o «37,50». */
+  const [parte, setParte] = useState(recibo.pagado > 0 && recibo.estado === 'pendiente'
+    ? String(recibo.pagado / 100).replace('.', ',') : '');
 
-  const aplicar = async (estado: Recibo['estado']) => {
+  const aplicar = async (estado: Recibo['estado'], pagado = 0) => {
     setOcupado(true);
-    const bien = await apiRecibos.marcar(id(recibo), estado, estado === 'pagado' ? forma : null, nota);
+    const r = await apiRecibos.marcar(recibo.id, estado, { importe: recibo.importe, pagado, forma, nota });
     setOcupado(false);
-    if (!bien) { toast.error('No se ha podido guardar'); return; }
+    if (!r.ok) { toast.error('No se ha podido guardar', r.motivo); return; }
     onHecho();
+  };
+
+  const guardarParte = () => {
+    const centimos = Math.round(Number(parte.replace(',', '.')) * 100);
+    if (!Number.isFinite(centimos) || centimos < 0 || centimos > recibo.importe) {
+      toast.error('Revisa la cantidad', `Tiene que estar entre 0 y ${euros(recibo.importe)}.`);
+      return;
+    }
+    /* Si cubre el total, es un recibo pagado y no uno «pendiente» de 0 €. */
+    void aplicar(centimos === recibo.importe ? 'pagado' : 'pendiente', centimos);
   };
 
   return (
@@ -482,6 +503,17 @@ function DetalleRecibo({
           <Input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="" />
         </Field>
 
+        {recibo.estado === 'pendiente' && (
+          <Field label="¿Ha pagado sólo una parte?" hint="Escribe cuánto lleva pagado en total.">
+            <div className="flex gap-2">
+              <Input inputMode="decimal" value={parte} onChange={(e) => setParte(e.target.value)} placeholder="100" />
+              <Button variant="secondary" onClick={guardarParte} loading={ocupado} disabled={!parte.trim()}>
+                Guardar
+              </Button>
+            </div>
+          </Field>
+        )}
+
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           {/* EXENTO NO ES PAGADO, y por eso está aquí separado: una beca o un
               hermano que no paga no son dinero cobrado, y mezclarlos
@@ -502,4 +534,3 @@ function DetalleRecibo({
   );
 }
 
-const id = (r: Recibo) => r.id;

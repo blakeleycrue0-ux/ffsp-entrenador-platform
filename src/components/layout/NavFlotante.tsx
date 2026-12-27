@@ -33,9 +33,38 @@
  * desplaza: es el sitio más caro de toda la aplicación para pedirlo.
  */
 
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { SECCIONES, seccionActiva } from './navigation';
 import { cn } from '@/lib/utils';
+
+/**
+ * Se aparta al bajar y vuelve al subir. En el móvil tiene justo debajo la barra
+ * del navegador, y las dos juntas tapaban lo que se estaba leyendo. No se
+ * desmonta, sólo se desplaza: el sitio reservado no cambia y nada salta.
+ */
+function useSeApartaAlBajar() {
+  const [oculta, setOculta] = useState(false);
+  const anterior = useRef(0);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const alDesplazar = () => {
+      const y = window.scrollY;
+      /* Arriba del todo siempre se ve; y un temblor del dedo no cuenta. */
+      if (y < 72) { setOculta(false); anterior.current = y; return; }
+      if (Math.abs(y - anterior.current) < 8) return;
+      setOculta(y > anterior.current);
+      anterior.current = y;
+    };
+    anterior.current = window.scrollY;
+    window.addEventListener('scroll', alDesplazar, { passive: true });
+    return () => window.removeEventListener('scroll', alDesplazar);
+  }, []);
+
+  useEffect(() => { setOculta(false); }, [pathname]);
+  return oculta;
+}
 
 /* Cuatro destinos en 320 px: 4 × 68 + 3 × 2 de hueco + 12 de relleno = 290,
    y entre márgenes quedan 288. Se le quitan dos píxeles al relleno lateral
@@ -70,9 +99,15 @@ export function NavFlotante() {
      uno oscuro sobre la hoja clara parecía una sombra sucia. Son los dos
      extremos del mismo recurso. */
 
+  const oculta = useSeApartaAlBajar();
+
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-nav flex justify-center px-4 lg:hidden"
+      className={cn(
+        'pointer-events-none fixed inset-x-0 bottom-0 z-nav flex justify-center px-4 lg:hidden',
+        'transition-transform duration-300 ease-out motion-reduce:transition-none',
+        oculta && 'translate-y-[calc(100%+1rem)]',
+      )}
       style={{ paddingBottom: 'calc(var(--nav-gap) + var(--safe-bottom))' }}
     >
       {/* EL DEGRADADO DE DEBAJO, Y ES LO QUE ARREGLA LA SENSACIÓN DE QUE LA

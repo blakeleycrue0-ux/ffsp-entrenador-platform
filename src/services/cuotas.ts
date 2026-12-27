@@ -36,7 +36,7 @@
  * Esconder la pestaña es cortesía, no seguridad.
  */
 
-import { supabase } from './supabase';
+import { humanError, supabase } from './supabase';
 
 export type PeriodoCuota = 'mensual' | 'trimestral' | 'anual' | 'unica';
 export type EstadoRecibo = 'pendiente' | 'pagado' | 'exento';
@@ -82,6 +82,8 @@ export interface Recibo {
   periodo: string;
   vence: string | null;
   estado: EstadoRecibo;
+  /** Céntimos cobrados hasta ahora. A medias es `0 < pagado < importe`. */
+  pagado: number;
   pagadoEl: string | null;
   forma: FormaDePago | null;
   nota: string;
@@ -112,6 +114,7 @@ const aRecibo = (r: Fila): Recibo => ({
   periodo: r.period_label as string,
   vence: (r.due_date as string | null) ?? null,
   estado: (r.status as EstadoRecibo) ?? 'pendiente',
+  pagado: (r.paid_cents as number) ?? 0,
   pagadoEl: (r.paid_at as string | null) ?? null,
   forma: (r.method as FormaDePago | null) ?? null,
   nota: (r.note as string) ?? '',
@@ -179,9 +182,12 @@ export function resumen(recibos: Recibo[], hoy = new Date()): Resumen {
   for (const x of recibos) {
     if (x.estado === 'pagado') { r.cobrado += x.importe; r.pagados++; continue; }
     if (x.estado === 'exento') { r.exentos++; continue; }
-    r.pendiente += x.importe;
+    /* Lo cobrado a cuenta ya está cobrado: se debe sólo lo que falta. */
+    const falta = x.importe - x.pagado;
+    r.cobrado += x.pagado;
+    r.pendiente += falta;
     r.pendientes++;
-    if (estaVencido(x, hoy)) { r.vencido += x.importe; r.conRetraso++; }
+    if (estaVencido(x, hoy)) { r.vencido += falta; r.conRetraso++; }
   }
   return r;
 }
@@ -276,27 +282,32 @@ export const recibos = {
   },
 
   /**
-   * Marca un recibo como pagado, o lo devuelve a pendiente.
+   * Marca un recibo.
    *
-   * LA FECHA Y EL ESTADO VAN JUNTOS SIEMPRE, porque la base tiene una
-   * restricción que lo exige: un «pendiente» con fecha de cobro puesta no
-   * entra. Es a propósito —las cuentas no pueden decir dos cosas según dónde
-   * se miren— y por eso aquí se escriben los dos campos a la vez.
+   * `paid_cents` VA SIEMPRE, y es lo que faltaba: la 0025 exige que un recibo
+   * pagado tenga cobrado su importe entero. Sin esa columna Postgres rechazaba
+   * la fila (23514) y el botón «Marcar» no funcionaba nunca. La prueba de
+   * interfaz no lo veía porque simula la base; lo vigila
+   * `pruebas/sql/40_cuotas.sql`.
    */
   async marcar(
     id: string,
     estado: EstadoRecibo,
-    forma?: FormaDePago | null,
-    nota?: string,
-  ): Promise<boolean> {
+    { importe, pagado = 0, forma = null, nota }: {
+      importe: number; pagado?: number; forma?: FormaDePago | null; nota?: string;
+    },
+  ): Promise<{ ok: true } | { ok: false; motivo: string }> {
+    const cobrado = estado === 'pagado' ? importe
+      : estado === 'exento' ? 0 : Math.max(0, Math.min(pagado, importe));
     const { error } = await supabase.from('fee_charges').update({
       status: estado,
+      paid_cents: cobrado,
       paid_at: estado === 'pagado' ? new Date().toISOString() : null,
-      method: estado === 'pagado' ? (forma ?? null) : null,
+      method: estado === 'pagado' ? forma : null,
       note: nota ?? undefined,
       updated_at: new Date().toISOString(),
     }).eq('id', id);
-    return !error;
+    return error ? { ok: false, motivo: humanError(error) } : { ok: true };
   },
 
   async borrar(id: string): Promise<boolean> {
