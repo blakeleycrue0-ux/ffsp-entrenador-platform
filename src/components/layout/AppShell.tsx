@@ -21,7 +21,7 @@
  *    plantilla de veintidós jugadores se lee mal a setecientos.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -196,7 +196,12 @@ export function AppShell() {
             >
               <PestañasDeSeccion />
               <ErrorBoundary resetKey={pathname}>
-                <Outlet />
+                {/* EL LÍMITE DE CARGA, AQUÍ DENTRO. Con sólo el de fuera, abrir
+                    una pantalla aún sin descargar borraba la aplicación entera
+                    —cabecera y barra incluidas— y se veía como una recarga. */}
+                <Suspense fallback={<Esperando />}>
+                  <Outlet />
+                </Suspense>
               </ErrorBoundary>
             </div>
           </main>
@@ -207,5 +212,16 @@ export function AppShell() {
         <CreateMenu open={create} onClose={() => setCreate(false)} />
       </div>
     </AnchuraContexto.Provider>
+  );
+}
+
+/** Ocupa el sitio de la pantalla que llega, y sólo se ve si tarda de verdad. */
+function Esperando() {
+  return (
+    <div className="esperando space-y-3" aria-hidden>
+      <div className="skeleton h-9 w-2/3 rounded-xl" />
+      <div className="skeleton h-28 w-full rounded-2xl" />
+      <div className="skeleton h-28 w-full rounded-2xl" />
+    </div>
   );
 }

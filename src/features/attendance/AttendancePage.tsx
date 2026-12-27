@@ -145,23 +145,34 @@ export default function AttendancePage() {
   );
 
   const poner = (playerId: string, mark: AttendanceMark, reason?: string) => {
-    setMarks((m) => ({ ...m, [playerId]: { mark, reason: reason ?? m[playerId]?.reason } }));
+    /* El motivo es el de ESTA marca. Antes se arrastraba el anterior, y quien
+       pasaba de «Justificada» a «Vino» se quedaba con «Justificada» escrito. */
+    setMarks((m) => ({ ...m, [playerId]: { mark, reason } }));
     setDirty(true);
   };
 
   /** El interruptor de la fila: vino ⇄ no vino. */
   const alternar = (p: Player) => {
     const actual = marks[p.id]?.mark ?? 'sin_registrar';
-    poner(p.id, actual === 'presente' ? 'ausente' : 'presente');
+    /* A quien ya tiene un motivo puesto no se le da la vuelta con un toque: la
+       fila entera es el botón, y rozarla convertía una falta justificada en
+       «Vino» sin avisar. Se pregunta. */
+    if (actual === 'justificada' || actual === 'lesionada' || actual === 'tarde') {
+      setPorQue(p);
+      return;
+    }
+    poner(p.id, actual === 'presente' ? 'ausente' : 'presente', undefined);
   };
 
   const todasVinieron = () => {
     setMarks((m) => {
       const next = { ...m };
       squad.forEach((p) => {
-        /* No se pisa a quien tiene parte médico: eso ya es un dato. */
-        const actual = next[p.id]?.mark;
-        if (actual !== 'justificada' && actual !== 'lesionada') next[p.id] = { mark: 'presente' };
+        /* SÓLO A QUIEN NO TIENE NADA PUESTO. El botón dice «las otras
+           vinieron», y sin embargo daba por presentes también a las marcadas
+           como «No vino» o «Llegó tarde»: borraba lo que se acababa de anotar. */
+        const actual = next[p.id]?.mark ?? 'sin_registrar';
+        if (actual === 'sin_registrar') next[p.id] = { mark: 'presente' };
       });
       return next;
     });
@@ -411,7 +422,7 @@ export default function AttendancePage() {
         open={!!porQue}
         onClose={() => setPorQue(null)}
         size="sm"
-        title={porQue ? `¿Por qué no vino ${porQue.shortName}?` : ''}
+        title={porQue ? `¿Qué pasó con ${porQue.shortName}?` : ''}
       >
         <div className="space-y-1.5">
           {MOTIVOS.map((m) => {

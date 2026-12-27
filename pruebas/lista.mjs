@@ -147,6 +147,33 @@ console.log('\n  vinieron todas, menos las que no\n');
   comprueba('y se queda como justificada', /Justificada/.test(await fila.textContent()));
 }
 
+/* ───────────────── 3 bis. Lo que se anotó no se pisa ──────────────────────── */
+console.log('\n  lo que ya está anotado no se cambia solo\n');
+{
+  const otra = await navegador.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await otra.newPage();
+  await mock(p, { attendance: [] });
+  await p.addInitScript(u => sessionStorage.setItem('p360.desbloqueado', u), USER);
+  await p.goto(`${BASE}/app/entrenamientos/${SESSIONS[0].id}/asistencia`, { waitUntil: 'networkidle' });
+  const filas = p.locator('main ul > li');
+  const toca = async (n) => { await filas.nth(n).locator('button').first().click(); await p.waitForTimeout(200); };
+
+  /* Dos toques: «Vino» y luego «No vino». */
+  await toca(0); await toca(0);
+  await p.getByRole('button', { name: /las otras \d+ vinieron/i }).click();
+  await p.waitForTimeout(300);
+  comprueba('«Las otras vinieron» respeta a quien no vino', /No vino/.test(await filas.nth(0).textContent()),
+    (await filas.nth(0).textContent()).trim().slice(0, 60));
+
+  await filas.nth(0).getByRole('button', { name: '¿Por qué?' }).click();
+  await p.getByRole('dialog').getByRole('button', { name: 'Justificada' }).click();
+  await p.waitForTimeout(300);
+  await toca(0);
+  comprueba('tocar una justificada pregunta, no la da por presente',
+    (await p.getByRole('dialog').count()) === 1 && /Justificada/.test(await filas.nth(0).textContent()));
+  await otra.close();
+}
+
 /* ───────────────── 4. Lo que llega al servidor ────────────────────────────── */
 console.log('\n  lo que se guarda\n');
 {

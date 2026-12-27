@@ -157,9 +157,10 @@ export default function PlayerDetail() {
               />
               <div className="mt-4 space-y-2.5">
                 {[
-                  ['Presente', row?.present ?? 0, 'bg-ok'],
+                  ['Vino', (row?.present ?? 0) + (row?.late ?? 0), 'bg-ok'],
                   ['Justificada', row?.justified ?? 0, 'bg-warn'],
-                  ['Ausente', row?.absent ?? 0, 'bg-bad'],
+                  ['Por lesión', row?.injured ?? 0, 'bg-bad'],
+                  ['Sin avisar', row?.absent ?? 0, 'bg-bad'],
                 ].map(([label, n, color]) => (
                   <div key={label as string} className="flex items-center gap-2.5">
                     <span className={cn('h-2 w-2 rounded-full', color as string)} />
@@ -206,14 +207,14 @@ export default function PlayerDetail() {
               <h3 className="flex items-center gap-2 text-base font-semibold">
                 <TrendingUp size={16} className="text-ink-800" /> Asistencia por sesión
               </h3>
-              <p className="mt-1 text-sm text-muted">100 % = presente, 50 % = justificada, 0 % = ausente.</p>
+              <p className="mt-1 text-sm text-muted">Barra entera: vino. Sin barra: faltó, con motivo o sin él.</p>
               <BarTrend
                 className="mt-5"
                 data={[...records].reverse().map((r) => {
                   const mark = r.marks[player.id]?.mark ?? 'pendiente';
                   return {
                     label: shortDate(r.date).split(' ')[0],
-                    value: mark === 'presente' ? 100 : mark === 'justificada' ? 50 : 0,
+                    value: mark === 'presente' || mark === 'tarde' ? 100 : 0,
                   };
                 })}
               />

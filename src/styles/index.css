@@ -1326,3 +1326,8 @@
     animation: none !important;
   }
 }
+
+/* El hueco de carga empieza invisible y tarda 220 ms en verse: entre dos
+   pantallas ya descargadas no llega a parpadear. */
+@keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
+.esperando { animation: aparecer 0.25s ease-out 0.22s backwards; }

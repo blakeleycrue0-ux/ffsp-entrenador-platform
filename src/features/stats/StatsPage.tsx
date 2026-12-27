@@ -13,7 +13,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useClub } from '@/store/store';
 import {
-  attendanceTrend, playerAttendance, squadOf, summarizeRecord, teamAttendanceRate, visibleTeams,
+  attendanceTrend, playerAttendance, rateOfMarks, squadOf, summarizeRecord, teamAttendanceRate, visibleTeams,
   type PlayerAttendance,
 } from '@/store/selectors';
 import {
@@ -58,16 +58,7 @@ export default function StatsPage() {
   const previous = useMemo(() => {
     const older = records.slice(0, Math.max(0, records.length - n));
     if (older.length === 0) return null;
-    let present = 0;
-    let computable = 0;
-    for (const r of older.slice(-n)) {
-      for (const e of Object.values(r.marks)) {
-        if (!['presente', 'tarde', 'ausente'].includes(e.mark)) continue;
-        computable += 1;
-        if (e.mark === 'presente' || e.mark === 'tarde') present += 1;
-      }
-    }
-    return computable === 0 ? null : Math.round((present / computable) * 100);
+    return rateOfMarks(older.slice(-n).flatMap((r) => Object.values(r.marks).map((e) => e.mark)));
   }, [records, n]);
 
   const delta = rate !== null && previous !== null ? rate - previous : null;
@@ -75,8 +66,10 @@ export default function StatsPage() {
   const medibles = rows.filter((r) => r.computable > 0);
   const best = [...medibles].sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0)).slice(0, 5);
   const worst = [...medibles].sort((a, b) => (a.rate ?? 0) - (b.rate ?? 0)).slice(0, 5);
-  /** Sólo por ausencias sin justificar: una lesión no pone a nadie «en riesgo». */
-  const atencion = rows.filter((r) => r.streak >= 2 || (r.rate !== null && r.computable >= 3 && r.rate < 60));
+  /** Sólo por ausencias SIN AVISAR. El porcentaje ya cuenta las justificadas y
+      las lesiones como faltas, así que mirarlo aquí pondría a quien está
+      lesionada en la lista de «merecen una conversación». */
+  const atencion = rows.filter((r) => r.streak >= 2 || (r.computable >= 3 && r.absent / r.computable > 0.4));
   const sinDatos = rows.filter((r) => r.computable === 0);
 
   const selector = (
@@ -167,7 +160,7 @@ export default function StatsPage() {
           {
             label: 'Con ausencias repetidas',
             value: atencion.length,
-            hint: 'Dos faltas seguidas sin justificar, o menos del 60 % con tres sesiones o más',
+            hint: 'Dos faltas seguidas sin avisar, o más del 40 % sin avisar con tres sesiones o más',
             alerta: atencion.length > 0,
           },
         ].map((c, i) => (
@@ -193,9 +186,9 @@ export default function StatsPage() {
         pista="Y qué NO dicen"
       >
         <p className="text-base leading-relaxed text-ink-700">
-          El porcentaje es «veces que vino» entre «veces que se pasó lista y podía venir». Las
-          faltas justificadas, las lesiones y las sesiones sin lista no cuentan ni a favor ni en
-          contra: quedan fuera del cálculo. Llegar tarde cuenta como haber venido.
+          El porcentaje es «veces que vino» entre «veces que se pasó lista». Faltar cuenta como
+          no haber venido, también si la falta está justificada o es por lesión: el motivo se ve
+          al lado. Llegar tarde cuenta como haber venido. Las sesiones sin lista no cuentan.
         </p>
         <p className="text-base leading-relaxed text-ink-700">
           Estas cifras describen la asistencia, no el rendimiento. La plataforma no calcula carga
@@ -243,7 +236,7 @@ export default function StatsPage() {
         <Panel className="mt-3 border-warn/40">
           <PanelHeader
             title="Merecen una conversación"
-            description="Dos o más faltas seguidas sin justificar, o menos del 60 % con al menos tres sesiones. Es un punto de partida para hablar, no una conclusión."
+            description="Dos o más faltas seguidas sin avisar, o más del 40 % sin avisar con al menos tres sesiones. Es un punto de partida para hablar, no una conclusión."
           />
           <ul className="divide-y divide-line">
             {atencion.map((r) => (
@@ -260,7 +253,7 @@ export default function StatsPage() {
                     <span className="block text-sm text-muted">
                       {r.streak >= 2
                         ? `${r.streak} faltas seguidas`
-                        : `${r.absent} de ${r.computable} sesiones sin venir`}
+                        : `${r.absent} de ${r.computable} sesiones sin avisar`}
                     </span>
                   </span>
                   <Pct value={r.rate} className="text-base font-semibold" />
@@ -276,7 +269,7 @@ export default function StatsPage() {
           <p className="text-sm leading-relaxed text-ink-700">
             <strong className="font-medium">Sin datos en este periodo:</strong>{' '}
             {sinDatos.map((r) => r.player.shortName).join(', ')}. No aparecen en los porcentajes
-            porque no se ha pasado lista con ellas, o porque constaban justificadas o lesionadas. No
+            porque no se ha pasado lista con ellas. No
             significa que su asistencia sea del 0 %.
           </p>
         </Panel>
@@ -353,8 +346,9 @@ function RankingPanel({
                   </span>
                   {detail ? (
                     <span className="block text-sm text-muted">
-                      {r.absent} de {r.computable} sin venir
+                      {r.computable - r.present - r.late} de {r.computable} sin venir
                       {r.justified > 0 && ` · ${r.justified} justificada${r.justified === 1 ? '' : 's'}`}
+                      {r.injured > 0 && ` · ${r.injured} por lesión`}
                     </span>
                   ) : (
                     <Meter value={r.rate ?? 0} tone={tone} className="mt-1.5" height={4} />
