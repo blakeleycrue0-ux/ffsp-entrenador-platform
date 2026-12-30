@@ -31,10 +31,20 @@ export async function responde(sistema: string, turnos: Turno[]): Promise<string
       method: 'POST',
       headers: {
         'x-api-key': process.env.ANTHROPIC_API_KEY!,
-        'anthropic-version': '2023-06-01',
+        'anthropic-version': '2026-10-21',
+        /* Si el modelo declina una petición, la contesta otro en la misma llamada. */
+        'anthropic-beta': 'server-side-fallback-2026-07-01',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ model: 'claude-opus-5-5', max_tokens: 4000, system: sistema, messages: turnos }),
+      body: JSON.stringify({
+        model: 'claude-opus-5-5',
+        max_tokens: 8000,
+        /* Se está hablando con alguien: pesa más contestar pronto. */
+        output_config: { effort: 'low' },
+        fallbacks: 'default',
+        system: sistema,
+        messages: turnos,
+      }),
     });
 
   if (!r.ok) {
@@ -47,7 +57,9 @@ export async function responde(sistema: string, turnos: Turno[]): Promise<string
   const d = await r.json() as {
     candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
     content?: { type: string; text?: string }[];
+    stop_reason?: string;
   };
+  if (d.stop_reason === 'refusal') throw new SinRespuesta('A eso no puedo contestar.', 422);
   const texto = (gemini
     ? (d.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '')
     : (d.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '')
