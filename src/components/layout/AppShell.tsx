@@ -26,6 +26,8 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { NavFlotante } from './NavFlotante';
+import { EsferaFlotante } from './EsferaIA';
+import { SaludoAlEntrar } from '@/components/ia/SaludoAlEntrar';
 import { PestañasDeSeccion } from './PestañasDeSeccion';
 import { FondoPlataforma } from './FondoPlataforma';
 import { CreateMenu } from './CreateMenu';
@@ -208,6 +210,8 @@ export function AppShell() {
         </div>
 
         <NavFlotante />
+        <EsferaFlotante escritorio />
+        <SaludoAlEntrar />
         <GlobalSearch open={search} onClose={() => setSearch(false)} />
         <CreateMenu open={create} onClose={() => setCreate(false)} />
       </div>

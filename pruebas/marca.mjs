@@ -86,7 +86,8 @@ const comprueba = (nombre, bien, detalle) => {
  * la letra blanca y el icono que van encima del azul son parte de la pieza.
  */
 const MIRAR_AZUL = `(() => {
-  const PERMITIDO = '.metal-claro, [aria-current="page"], .heroe';
+  /* .orbe-boton es la bola del asistente, que se pidio de luz azul. */
+  const PERMITIDO = '.metal-claro, [aria-current="page"], .heroe, .orbe-boton';
   const azul = (c) => {
     const m = /rgba?\\(([^)]+)\\)/.exec(c || '');
     if (!m) return null;

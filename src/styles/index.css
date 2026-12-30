@@ -1338,29 +1338,11 @@
   .grid-table .sticky { position: static; }
 }
 
-/* LA ESFERA DEL ASISTENTE. En los dos tonos de la escala, no en azul: el azul
-   dice «aquí estás» y «pulsa esto», y una tercera cosa lo dejaría sin sentido.
-   El reflejo gira despacio; mientras piensa, late. */
-.esfera {
-  position: relative;
-  border-radius: 9999px;
-  overflow: hidden;
-  background: radial-gradient(circle at 32% 28%, rgb(var(--ink-600)), rgb(var(--ink-900)) 68%);
-  box-shadow: 0 10px 28px -8px rgb(var(--ink-900) / 0.45);
+/* EL ASISTENTE VA SIEMPRE SOBRE OSCURO, en los dos temas: la bola es luz y
+   sobre claro no se ve. El resplandor azul sube desde abajo. */
+.escena-ia {
+  background:
+    radial-gradient(130% 55% at 50% 108%, #2f7bff 0%, #0a3b9e 38%, transparent 72%),
+    #04060d;
 }
-.esfera::after {
-  content: '';
-  position: absolute;
-  inset: -30%;
-  background: conic-gradient(from 0deg, transparent 0 55%, rgb(var(--ink-0) / 0.55) 72%, transparent 88%);
-  filter: blur(6px);
-  animation: girar 7s linear infinite;
-}
-.esfera-pensando { animation: latir 1.1s ease-in-out infinite; }
-.esfera-pensando::after { animation-duration: 1.4s; }
-@keyframes girar { to { transform: rotate(360deg); } }
-@keyframes latir { 50% { transform: scale(1.08); } }
-@media (prefers-reduced-motion: reduce) {
-  .esfera::after, .esfera-pensando { animation: none; }
-}
-@media print { .esfera { display: none; } }
+.orbe-boton { background: #05070f; box-shadow: 0 10px 30px -8px rgb(47 123 255 / 0.55); }

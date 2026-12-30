@@ -27,34 +27,70 @@ export function callar() {
   window.speechSynthesis?.cancel();
 }
 
-export async function decir(texto: string): Promise<void> {
+/** El último audio, para que repetir una frase no gaste cupo otra vez. */
+let ultimo: { texto: string; url: string } | null = null;
+
+async function audioDe(texto: string): Promise<string> {
+  if (ultimo?.texto === texto) return ultimo.url;
+  const { data } = await supabase.auth.getSession();
+  const r = await fetch('/.netlify/functions/voz', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${data.session?.access_token ?? ''}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ texto }),
+  });
+  if (!r.ok || !r.headers.get('content-type')?.includes('audio')) throw new Error('sin voz');
+  if (ultimo) URL.revokeObjectURL(ultimo.url);
+  ultimo = { texto, url: URL.createObjectURL(await r.blob()) };
+  return ultimo.url;
+}
+
+/* Voces de hombre en español que traen Mac, iPhone, Windows y Android. */
+const DE_HOMBRE = /jorge|diego|juan|carlos|enrique|pablo|álvaro|alvaro|eddy|reed|rocko|male|hombre/i;
+
+function conElMovil(texto: string): Promise<boolean> {
+  return new Promise((fin) => {
+    if (!window.speechSynthesis) return fin(true);
+    const u = new SpeechSynthesisUtterance(texto);
+    u.lang = 'es-ES';
+    const espanolas = window.speechSynthesis.getVoices().filter((v) => v.lang.startsWith('es'));
+    const hombre = espanolas.find((v) => DE_HOMBRE.test(v.name));
+    if (hombre) u.voice = hombre;
+    else u.pitch = 0.8;
+    /* Sin un toque previo, algunos navegadores ni suenan ni avisan. */
+    const reloj = setTimeout(() => fin(false), 2000);
+    u.onstart = () => clearTimeout(reloj);
+    u.onend = () => { clearTimeout(reloj); fin(true); };
+    u.onerror = (e) => { clearTimeout(reloj); fin(e.error !== 'not-allowed'); };
+    window.speechSynthesis.speak(u);
+  });
+}
+
+/** Dice una frase. Devuelve `false` si el navegador no ha dejado que suene. */
+export async function decir(texto: string): Promise<boolean> {
   callar();
   try {
-    const { data } = await supabase.auth.getSession();
-    const r = await fetch('/.netlify/functions/voz', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${data.session?.access_token ?? ''}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ texto }),
-    });
-    if (!r.ok || !r.headers.get('content-type')?.includes('audio')) throw new Error('sin voz');
+    const url = await audioDe(texto);
     altavoz ??= new Audio();
-    const url = URL.createObjectURL(await r.blob());
     altavoz.src = url;
     await new Promise<void>((fin, falla) => {
       altavoz!.onended = () => fin();
       altavoz!.onpause = () => fin();
       altavoz!.play().catch(falla);
     });
-    URL.revokeObjectURL(url);
+    return true;
+  } catch (e) {
+    if ((e as Error).name === 'NotAllowedError') return false;
+    return conElMovil(texto);
+  }
+}
+
+/** ¿Ya dio permiso al micrófono? Donde no se puede preguntar, se supone que no. */
+export async function microfonoPermitido(): Promise<boolean> {
+  try {
+    const p = await navigator.permissions.query({ name: 'microphone' as PermissionName });
+    return p.state === 'granted';
   } catch {
-    await new Promise<void>((fin) => {
-      if (!window.speechSynthesis) return fin();
-      const u = new SpeechSynthesisUtterance(texto);
-      u.lang = 'es-ES';
-      u.onend = () => fin();
-      u.onerror = () => fin();
-      window.speechSynthesis.speak(u);
-    });
+    return false;
   }
 }
 

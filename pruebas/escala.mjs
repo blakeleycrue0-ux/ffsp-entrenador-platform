@@ -86,6 +86,8 @@ const MARCA = /escala-ok:\s*\S/;
  * sistema de dos temas: la página pública y lo que se pinta sobre su azul.
  */
 const PERMITIDO = {
+  /* El asistente va siempre sobre oscuro, en claro y en oscuro: no se da la vuelta. */
+  'components/ia/Asistente.tsx': { todo: true, por: 'escena siempre oscura' },
   /* ── 1. LA PÁGINA PÚBLICA Y LA PUERTA DE ENTRADA ────────────────────────
      Azul marino en los dos temas, con paleta propia (`marca`, `abismo`,
      `cielo`, `lima`). No usan ni una clase de la escala: es otro diseño, no

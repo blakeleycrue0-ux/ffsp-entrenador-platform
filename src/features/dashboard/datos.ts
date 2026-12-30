@@ -18,7 +18,7 @@ import {
   callupOfMatch, clubShortName, currentStaff, isClubAdmin, nextMatch, nextSession,
   nombreReal, squadOf, summarizeRecord, teamOverview, visibleTeams,
 } from '@/store/selectors';
-import { relativeDay, toISODate, today } from '@/lib/utils';
+import { delDia, relativeDay, toISODate, today } from '@/lib/utils';
 import type { CoachTask, Match, TrainingSession } from '@/types';
 
 /**
@@ -118,7 +118,7 @@ export function useInicio() {
       .slice(0, 3)
       .forEach((s) => lista.push({
         clave: `lista-${s.id}`,
-        texto: `Falta pasar lista del ${relativeDay(s.date).toLowerCase()}`,
+        texto: `Falta pasar lista ${delDia(s.date)}`,
         a: `/app/entrenamientos/${s.id}/asistencia`,
         urgente: true,
       }));
@@ -153,7 +153,7 @@ export function useInicio() {
     if (sesion && sesion.blocks.length === 0 && sesion.date <= toISODate(new Date(Date.now() + 7 * 864e5))) {
       lista.push({
         clave: `montar-${sesion.id}`,
-        texto: `El entrenamiento ${relativeDay(sesion.date).toLowerCase()} está sin montar`,
+        texto: `El entrenamiento ${delDia(sesion.date)} está sin montar`,
         a: `/app/entrenamientos/${sesion.id}`,
       });
     }
