@@ -114,7 +114,11 @@ export async function mock(page, o = {}) {
        vacío de verdad y no uno inventado. */
     cuotas = [],
     recibos = [],
+    /* El asistente sale solo al entrar en Inicio y taparía lo que se prueba.
+       `voz.mjs` pide que salga. */
+    saluda = false,
   } = o;
+  if (!saluda) await page.addInitScript(() => sessionStorage.setItem('p360.saludado', '1'));
   await page.route(`${SUPA}/**`, async route => {
     const u = new URL(route.request().url()); const p = u.pathname;
     if (p.startsWith('/auth/v1/user')) return route.fulfill(j(USUARIO));

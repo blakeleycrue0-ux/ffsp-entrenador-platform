@@ -5,8 +5,8 @@
 
 import { admin, error, protegido, quienLlama } from './_comun.mts';
 
-/** Una voz de las que trae la cuenta; se cambia con `ELEVENLABS_VOICE_ID`. */
-const VOZ = 'EXAVITQu4vr4xnSDxMaL';
+/** «George», voz de hombre de las que traen las cuentas; se cambia con `ELEVENLABS_VOICE_ID`. */
+const VOZ = 'JBFqnCBsd6RMkjVDRZzb';
 
 export default protegido('voz', async (req: Request): Promise<Response> => {
   if (req.method !== 'POST') return error('Método no permitido', 405);

@@ -143,3 +143,9 @@ export function groupBy<T, K extends string>(arr: T[], key: (t: T) => K): Record
 /** Normaliza acentos para la búsqueda global. */
 export const normalize = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** «de hoy», «de ayer», «del 25 dic»: antes salía «del hoy». */
+export const delDia = (fecha: string) => {
+  const d = relativeDay(fecha).toLowerCase();
+  return `${/^(hoy|ayer|mañana)$/.test(d) ? 'de' : 'del'} ${d}`;
+};

@@ -18,7 +18,7 @@ const comprueba = (nombre, bien, detalle) => {
 const navegador = await chromium.launch({ executablePath: process.env.CHROMIUM ?? undefined });
 const ctx = await navegador.newContext({ viewport: { width: 393, height: 852 } });
 const page = await ctx.newPage();
-await mock(page);
+await mock(page, { saluda: true });
 await page.route('**/estado-ia', (r) => r.fulfill(j({ listo: true })));
 const dichas = [];
 await page.route('**/.netlify/functions/voz', (r) => {
@@ -38,19 +38,27 @@ await page.route('**/rest/v1/sessions**', (r) => {
   return r.fulfill(j(fila));
 });
 await page.addInitScript((u) => sessionStorage.setItem('p360.desbloqueado', u), USER);
-await page.goto(`${BASE}/app/asistente`, { waitUntil: 'networkidle' });
-await page.waitForTimeout(500);
+await page.goto(`${BASE}/app`, { waitUntil: 'networkidle' });
+await page.waitForTimeout(1500);
 
 console.log('\n  hablar con el asistente\n');
-await page.getByRole('button', { name: 'Toca la esfera para empezar' }).click();
-await page.waitForTimeout(700);
 const pila = PERFIL.full_name.split(' ')[0];
-comprueba('saluda por el nombre guardado', new RegExp(`Buen\\S+ \\S+, ${pila}\\.`).test(dichas[0] ?? ''), dichas[0]);
+comprueba('sale solo al entrar', await page.getByRole('dialog', { name: 'Asistente' }).count() === 1);
+comprueba('y saluda por el nombre sin tocar nada', new RegExp(`Buen\\S+ \\S+, ${pila}\\.`).test(dichas[0] ?? ''), dichas[0]);
+if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/escena.png` });
+await page.getByRole('button', { name: 'Cerrar el asistente' }).click();
+comprueba('se cierra con la X', await page.getByRole('dialog', { name: 'Asistente' }).count() === 0);
+await page.reload({ waitUntil: 'networkidle' });
+await page.waitForTimeout(800);
+comprueba('no vuelve a salir en la misma sesión', await page.getByRole('dialog', { name: 'Asistente' }).count() === 0);
+if (process.env.FOTOS) await page.screenshot({ path: `${process.env.FOTOS}/bola.png` });
+await page.getByRole('link', { name: 'Abrir el asistente' }).first().click();
+await page.waitForTimeout(900);
 
 await page.getByLabel('Tu pregunta').fill('prepara el próximo entreno');
 await page.getByRole('button', { name: 'Enviar' }).click();
 await page.waitForTimeout(800);
-const main = await page.locator('main').innerText();
+const main = await page.getByRole('dialog', { name: 'Asistente' }).innerText();
 comprueba('enseña la propuesta', /Presión/.test(main) && /20 min · Rondo/.test(main));
 comprueba('no lee la orden en voz alta', !dichas.at(-1).includes('[['), dichas.at(-1));
 comprueba('todavía no ha guardado nada', guardadas.length === 0);

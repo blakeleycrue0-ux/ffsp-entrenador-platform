@@ -49,7 +49,7 @@ import { squadOf, visibleTeams } from '@/store/selectors';
 import { Avatar, Button, EmptyState, LinkButton, Modal, PageHeader, Panel, Select } from '@/components/ui';
 import { useToast } from '@/components/ui/Toast';
 import { ATTENDANCE, asistencia, disponibilidad } from '@/components/domain/StatusBits';
-import { cn, longDate, relativeDay, toISODate, today } from '@/lib/utils';
+import { cn, longDate, delDia, relativeDay, toISODate, today } from '@/lib/utils';
 import { humanError } from '@/services/supabase';
 import type { AttendanceMark, Player } from '@/types';
 import { useAnchura } from '@/components/layout/AppShell';
@@ -201,7 +201,7 @@ export default function AttendancePage() {
       await actions.log({
         kind: 'asistencia',
         teamId,
-        text: `Has pasado lista del ${relativeDay(session.date).toLowerCase()} (${cuenta.vinieron} vinieron).`,
+        text: `Has pasado lista ${delDia(session.date)} (${cuenta.vinieron} vinieron).`,
         link: `/app/entrenamientos/${session.id}/asistencia`,
       });
       toast.success(
