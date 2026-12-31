@@ -749,30 +749,6 @@
     .vidrio-foto { background-color: rgb(var(--raised)); }
   }
 
-  /* ── EL HÉROE DE INICIO, Y LO QUE PASA EN UNA PANTALLA CORTA ──────────────
-     El dato principal pide aire, y en un iPhone de 844 px de alto lo tiene de
-     sobra: la hora, los cuatro accesos y el principio de la tarjeta caben sin
-     desplazarse. En un iPhone SE hay 667 px, y con las mismas medidas el
-     héroe se comía la pantalla entera: la tarjeta del entrenamiento —y su
-     botón, que es lo que se viene a pulsar— empezaba por debajo del dique.
-
-     Por eso el aire es una medida y no un número fijo. Por debajo de 720 px
-     de alto se recorta: menos margen arriba, menos hueco antes y después de
-     los discos, y la cifra algo más pequeña. No se quita nada ni se mueve
-     nada de sitio; sólo se aprieta. La composición es la misma en los dos.
-
-     Va aquí y no en las clases de la pantalla porque Tailwind no tiene
-     variantes por ALTO de ventana: en el componente serían tres `@media`
-     escritos a mano en mitad del marcado. */
-  .heroe { padding-top: 2.5rem; }
-  .heroe-acciones { margin-top: 2.25rem; padding-bottom: 2.25rem; }
-
-  @media (max-height: 720px) {
-    .heroe { padding-top: 0.75rem; }
-    .heroe-acciones { margin-top: 1.5rem; padding-bottom: 1.5rem; }
-    .heroe .cifra { font-size: 52px; }
-    .heroe .cifra span + span { font-size: 34px; }
-  }
 
   .panel-hover {
     @apply transition-colors duration-150 hover:bg-raised;
