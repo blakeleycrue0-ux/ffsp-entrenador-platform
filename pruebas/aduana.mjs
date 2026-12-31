@@ -34,6 +34,7 @@ const comprueba = (nombre, bien, detalle) => {
 
 const contexto = readFileSync(new URL('../netlify/functions/_contexto.mts', import.meta.url), 'utf8');
 const funcion = readFileSync(new URL('../netlify/functions/entrenador.mts', import.meta.url), 'utf8');
+const modelo = readFileSync(new URL('../netlify/functions/_modelo.mts', import.meta.url), 'utf8');
 
 /* Lo que NUNCA puede pedirse. Si alguien añade una columna a un `select` de
    `_contexto.mts`, o crea una nueva en `players`, esto tiene que cantar. */
@@ -92,11 +93,11 @@ console.log('\n  la clave\n');
 
 comprueba(
   'la clave se lee del entorno del servidor',
-  /process\.env\.ANTHROPIC_API_KEY/.test(funcion),
+  /process\.env\.ANTHROPIC_API_KEY/.test(modelo),
 );
 comprueba(
   'y no hay ninguna clave escrita en el código',
-  !/sk-ant-[a-zA-Z0-9_-]{10}/.test(funcion + contexto),
+  !/sk-ant-[a-zA-Z0-9_-]{10}/.test(funcion + contexto + modelo),
 );
 
 console.log('\n  quién puede preguntar\n');
